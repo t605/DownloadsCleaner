@@ -127,6 +127,38 @@ class A05Duplicates(Windowed):
         path.write_bytes(whole[:len(whole) // 2] + bytes(len(whole) // 4) + whole[len(whole) * 3 // 4:])
         self.assertFalse(meta.complete(path, length))
 
+    def test_short_hole_of_zeros(self):
+        path = self.downloads / "Дырка.mkv"
+        samples.video(path, seconds=60, width=640, height=480, shade=10)
+        whole = path.read_bytes()
+        length = meta.video_info(path)["duration"]
+        middle = len(whole) // 2
+        path.write_bytes(whole[:middle] + bytes(70_000) + whole[middle + 70_000:])
+        self.assertFalse(meta.complete(path, length))
+
+    def test_second_sound_track_keeps_both_files(self):
+        import av
+        self.pair("Языки 360p.mkv", "Языки 720p.mkv", seconds=14)
+        big, double = self.downloads / "Языки 720p.mkv", self.root / "double.mkv"
+        with av.open(str(big)) as source, av.open(str(double), "w") as target:
+            streams = list(source.streams)
+            copies = {s.index: target.add_stream_from_template(s) for s in streams}
+            sound = next(s for s in streams if s.type == "audio")
+            second = target.add_stream_from_template(sound)
+            for packet in source.demux():
+                if packet.dts is None:
+                    continue
+                if packet.stream.index == sound.index:
+                    again = av.Packet(bytes(packet))
+                    again.pts, again.dts, again.time_base = packet.pts, packet.dts, packet.time_base
+                    again.stream = second
+                    target.mux(again)
+                packet.stream = copies[packet.stream.index]
+                target.mux(packet)
+        shutil.move(double, big)
+        self.assertEqual(meta.video_info(big)["audio"], 2)
+        self.assertNotIn(big.name, self.removed_names())
+
     def test_subtitles_keep_both_files(self):
         import av
         plain, titled = self.downloads / "Фильм.mkv", self.downloads / "Фильм с субтитрами.mkv"
@@ -414,6 +446,7 @@ class A12BadData(Windowed):
         self.assertEqual(settings.read_text(encoding="utf-8"), text)
         self.scan(window)  # free again
         self.assertEqual(window.settings["exclusions"], ["важное"])
+        self.assertFalse(window.warning.isVisibleTo(window))
 
     def test_setup_window_leaves_a_damaged_file_for_the_program(self):
         settings = self.root / "data" / "settings.json"
@@ -422,6 +455,15 @@ class A12BadData(Windowed):
         state.save_settings(state.load_settings(keep=True))
         self.assertEqual(settings.read_text(encoding="utf-8"), "{")
         self.assertTrue(self.open_window().warning.text())
+
+    def test_damaged_file_that_cannot_be_set_aside(self):
+        settings = self.root / "data" / "settings.json"
+        settings.parent.mkdir(exist_ok=True)
+        settings.write_text("{", encoding="utf-8")
+        with mock.patch("os.replace", side_effect=PermissionError(13, "read only")):
+            state.load_settings()
+        state.save_settings(dict(state.DEFAULTS))
+        self.assertEqual(settings.read_text(encoding="utf-8"), "{")
 
     def test_settings_saved_by_notepad(self):
         settings = self.root / "data" / "settings.json"

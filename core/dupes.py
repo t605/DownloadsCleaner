@@ -144,6 +144,8 @@ def find(items, progress=None):
                 unclear.append((a, b, tr("большее разрешение при меньшем размере")))
             elif not vsmall["audio"]:
                 unclear.append((a, b, tr("у меньшего файла нет звука")))
+            elif vbig["audio"] > vsmall["audio"]:
+                unclear.append((a, b, tr("у меньшего файла меньше звуковых дорожек")))
             elif _cached(big, "extras", meta.extras_hash) not in ("none", _cached(small, "extras", meta.extras_hash)):
                 unclear.append((a, b, tr("те же видео и звук, но разные субтитры или вложения")))
             elif not _cached(small, "whole", lambda path: meta.complete(path, vsmall["duration"])):

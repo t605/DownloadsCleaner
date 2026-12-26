@@ -258,6 +258,24 @@ class MainWindow(Backdrop):
         self.status.setStyleSheet(f"color: {WARN};" if warn else "")
         self.status.setText(text)
 
+    def _unlock(self) -> bool:
+        """Reads the settings again if they were busy. False while they still cannot be read."""
+        if not self.locked:
+            return True
+        typed = self.folder_edit.text()
+        self.settings = state.load_settings()
+        self.locked = False
+        self.warning.hide()
+        self._report_damaged()
+        if self.locked:
+            self.say(self.warning.text(), True)
+            return False
+        if typed == state.DEFAULTS["folder"]:  # show the saved folders, not the stand-ins
+            self.folder_edit.setText(self.settings["folder"])
+        if not self.disk_edit.text():
+            self.disk_edit.setText(self.settings["disk"])
+        return True
+
     def _report_damaged(self):
         found = state.take_damaged()
         self.locked = state.is_locked("settings.json")
@@ -304,6 +322,8 @@ class MainWindow(Backdrop):
         self.language_changed.emit()
 
     def open_settings(self):
+        if not self._unlock():  # nothing typed here could be saved
+            return
         dialog = SettingsDialog(self.settings, self)
         if dialog.exec():
             self.settings.update(dialog.values())
@@ -388,12 +408,8 @@ class MainWindow(Backdrop):
     def start_scan(self):
         if self.busy():  # F5 and Enter work from the keyboard even while something runs
             return
-        if self.locked:
-            self.settings = state.load_settings()
-            self._report_damaged()
-            if self.locked:
-                self.say(self.warning.text(), True)
-                return
+        if not self._unlock():
+            return
         folder = Path(self.folder_edit.text().strip())
         if not self.folder_edit.text().strip() or not folder.is_dir():
             self.say(tr("Папка не найдена. Нажмите «Выбрать папку…»."), True)

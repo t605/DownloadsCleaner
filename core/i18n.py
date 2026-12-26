@@ -96,6 +96,8 @@ TABLE = {
     "Идёт работа. Дождитесь окончания или нажмите «Остановить».": (
         "Still working. Wait until it finishes, or press “Stop”.", "העבודה נמשכת. חכו לסיום או לחצו על «עצירה»."),
     "Остановить": ("Stop", "עצירה"),
+    "у меньшего файла меньше звуковых дорожек": ("the smaller file has fewer sound tracks",
+                                                 "בקובץ הקטן יש פחות פסקולים"),
     "те же видео и звук, но разные субтитры или вложения": (
         "same picture and sound, but different subtitles or attachments", "אותה תמונה ואותו קול, אבל כתוביות או קבצים מצורפים שונים"),
     "Остановлено. Удалено в Корзину: {done}.": ("Stopped. Moved to the Recycle Bin: {done}.",

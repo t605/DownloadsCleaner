@@ -32,11 +32,17 @@ def is_locked(name: str) -> bool:
 
 def _set_aside(path: Path):
     """Keeps a damaged file next to the new one, so that nothing typed in it is lost."""
+    aside = path.with_name(path.name + ".bad")
+    number = 1
+    while os.path.lexists(aside):  # an older damaged copy is kept too
+        number += 1
+        aside = path.with_name(f"{path.name}.{number}.bad")
     try:
-        os.replace(path, path.with_name(path.name + ".bad"))
-        _damaged.append(path.name)
+        os.replace(path, aside)
     except OSError:
-        pass
+        _locked.add(str(path))
+        return
+    _damaged.append(path.name)
 
 
 def take_damaged() -> list:

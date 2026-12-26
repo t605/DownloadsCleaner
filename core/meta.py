@@ -100,8 +100,8 @@ def pdf_author_title(path: Path, known: dict):
 
 
 def video_info(path: Path) -> dict:
-    """duration (seconds), width, height, audio. Zeros when the file cannot be read."""
-    info = {"duration": 0.0, "width": 0, "height": 0, "audio": False}
+    """duration (seconds), width, height, audio (number of sound tracks). Zeros when the file cannot be read."""
+    info = {"duration": 0.0, "width": 0, "height": 0, "audio": 0}
     try:
         with open_media(path) as container:
             if container.duration:
@@ -109,7 +109,7 @@ def video_info(path: Path) -> dict:
             if container.streams.video:
                 codec = container.streams.video[0].codec_context
                 info["width"], info["height"] = codec.width, codec.height
-            info["audio"] = bool(container.streams.audio)
+            info["audio"] = len(container.streams.audio)
     except Exception:
         pass
     return info
@@ -162,10 +162,24 @@ def extras_hash(path: Path) -> str:
 GAP = 5.0  # seconds without any data in the middle of a stream
 
 
+def has_hole(path: Path, block=32 * 1024) -> bool:
+    """A long run of zeros: what an unfinished or damaged download leaves behind. A run of twice
+    the block size is always found; containers skip such places silently."""
+    empty = bytes(block)
+    with open(path, "rb") as stream:
+        for data in iter(lambda: stream.read(block), b""):
+            cancel.check()
+            if data == empty:
+                return True
+    return False
+
+
 def complete(path: Path, duration: float) -> bool:
     """True when the picture and the sound really last as long as the file says: not cut off,
     no hole in the middle, no stretch of zeros left by an unfinished download. When in doubt, False."""
     try:
+        if has_hole(path):
+            return False
         with open_media(path) as container:
             streams = [s for s in container.streams if s.type in ("video", "audio")]
             wanted = [s.index for s in streams]  # read now: the streams close with the file
