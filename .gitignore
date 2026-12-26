@@ -6,3 +6,11 @@ dist/
 *.zip
 .venv/
 venv/
+
+# personal data must never be published
+settings.json
+state.json
+log*.txt
+*.log
+.env
+logs/

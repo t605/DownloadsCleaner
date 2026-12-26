@@ -1,63 +1,66 @@
-﻿Очистка загрузок (DownloadsCleaner), Version 1.1.0
+﻿Downloads Cleaner (DownloadsCleaner), Version 1.1.0
 Built with Claude Code.
 
-Программа наводит порядок в папке загрузок. Без кнопки «Подтвердить» она ничего не меняет.
+CONTENTS
+  1. What it does
+  2. What you need
+  3. Installation
+  4. How to use
+  5. Troubleshooting
+  6. What it cannot do
+  7. Files in this package
 
-КАК УСТАНОВИТЬ (Windows)
-1. Скачайте DownloadsCleaner-Setup.exe.
-2. Дважды щёлкните его и нажмите «Установить».
-   Появятся значки на рабочем столе и в меню «Пуск». Python не нужен.
-   Если Windows покажет «Система Windows защитила ваш компьютер»: это бывает с новыми
-   самодельными программами. Нажмите «Подробнее», затем «Выполнить в любом случае».
-3. Удалить: «Параметры» > «Приложения» > «Установленные приложения» > «Очистка загрузок».
+1. WHAT IT DOES
+Puts your downloads folder in order: renames files to "Author. Title", finds copies, sorts files into a
+folder per author, and copies to an external disk what is not on it yet.
+Nothing changes until you press a Confirm button.
+Languages: English (default), Russian, Hebrew. Pick one in the list at the top of the window.
 
-БЕЗ УСТАНОВКИ
-Распакуйте DownloadsCleaner.zip и дважды щёлкните DownloadsCleaner.exe.
+2. WHAT YOU NEED
+Windows 10 or 11. Python is not needed.
+Linux Mint: internet for the first start (the libraries are downloaded).
 
-ЯЗЫК
-Интерфейс: английский (по умолчанию), русский и иврит. Язык выбирается в списке вверху окна
-и в окне установки. Названия кнопок ниже даны для русского языка.
+3. INSTALLATION
+Windows:
+  a. Run DownloadsCleaner-Setup.exe and press Install.
+     Icons appear on the desktop and in the Start menu.
+     If Windows shows "Windows protected your PC", press "More info", then "Run anyway".
+  b. To remove it: Settings > Apps > Installed apps > Downloads Cleaner.
+Without installing: unzip DownloadsCleaner.zip into a folder of your own and run DownloadsCleaner.exe.
+Linux Mint: unpack DownloadsCleaner-Linux.tar.gz, open a terminal in the unpacked folder, then
+  sudo apt install ./DownloadsCleaner-Setup.deb     (install, then open it from the menu)
+  bash run.sh                                       (or run without installing)
+The Linux build of version 1.1.0 has not been tried on a Linux computer yet.
 
-ОБЫЧНЫЙ ЗАПУСК
-1. Вверху выбрана кнопка «Обычный запуск».
-2. Проверьте поле «Папка» (по умолчанию D:\Downloads). Другую выберите кнопкой «Выбрать папку…».
-3. Нажмите «Сканировать». На этом шаге ничего не меняется.
-4. Вкладка «Копии»: посмотрите, что удаляется и что остаётся. Снимите лишние галочки и нажмите
-   «Подтвердить удаление». Файлы уходят в Корзину.
-   Если Windows спросит про удаление НАВСЕГДА, ответьте «Нет».
-5. Вкладка «Переименование»: колонка «Станет» исправляется двойным щелчком. Напишите имя как
-   «Автор. Название» (видео) или «Автор - Название» (PDF). Нажмите «Подтвердить переименование».
-6. Вкладка «По папкам»: проверьте папки и нажмите «Подтвердить раскладку».
-7. Вкладка «Без автора»: кнопка «Видео → Под вопросом» или «PDF → Книги для сортировки».
-   Пока вы не нажали кнопку, эти файлы остаются на месте.
-8. Вкладка «Итог»: сколько переименовано, перемещено и удалено, что пропущено и почему.
-   Кнопка «Открыть журнал» открывает файл с записью всех действий.
+4. HOW TO USE
+  1. Check the "Folder" field (on Windows it starts at D:\Downloads). "Choose folder..." picks another one.
+  2. Press "Scan". Scanning changes nothing.
+  3. "Copies" tab: check what is deleted and what stays, then press "Confirm deleting".
+     Files go to the Recycle Bin. If Windows asks to delete PERMANENTLY, answer "No".
+  4. "Rename" tab: double-click a cell in "After" to correct a name. Write it as
+     "Author. Title" (video) or "Author - Title" (PDF). Press "Confirm renaming".
+  5. "By folders" tab: check the folders and press "Confirm sorting".
+  6. "No author" tab: use one of the two buttons to move these files into a separate folder.
+     Until you press it, they stay where they are.
+  7. "Summary" tab: what was done, what was skipped and why. "Open the log" lists every action.
 
-ПОДГОТОВИТЬ К КОПИРОВАНИЮ НА ДИСК ONKEY
-1. Подключите диск. Нажмите вверху «На диск OnKey».
-2. В поле «Папка» укажите, откуда копировать. Кнопкой «Выбрать диск…» выберите диск.
-3. Нажмите «Сканировать»: появится список файлов, которых на диске нет.
-4. Нажмите «Подтвердить копирование». Файлы только копируются, источник не меняется.
-   Подпапки тоже копируются. Чужие файлы на диске не перезаписываются.
+Copy to an OnKey disk: connect the disk, press "Copy to OnKey disk" at the top, choose the folder and the
+disk, press "Scan", then "Confirm copying". Files are only copied. Nothing on the disk is overwritten.
 
-НАСТРОЙКИ (кнопка вверху справа)
-«Не трогать совсем»: эти файлы и папки программа пропускает.
-«Не раскладывать по папкам»: эти файлы остаются в корне (сначала список пуст).
-Всегда пропускаются: файлы Coursera, exe, desktop.ini, недокачанные файлы.
+Settings (button at the top): "Never touch" and "Do not sort into folders".
+Always skipped: Coursera files, exe, desktop.ini, unfinished downloads.
 
-ЧТО ПРОГРАММА НЕ УМЕЕТ
-Она не слушает речь и не смотрит кадры. У видео с именем из букв и цифр или транслитом автор
-чаще всего «не найден»: впишите имя сами в колонке «Станет».
-Копии ищутся только в самой папке, не внутри папок авторов.
+5. TROUBLESHOOTING
+- "Folder not found": press "Choose folder..." and pick your downloads folder.
+- Setup says it did not work: close the program and press Install again.
+- The program's data (settings, date of the last run, logs): %LOCALAPPDATA%\DownloadsCleaner
+  Linux: ~/.local/share/DownloadsCleaner
 
-LINUX MINT
-Скачайте файл DownloadsCleaner-Linux.tar.gz и распакуйте (правой кнопкой > «Извлечь сюда»). Дальше один из двух способов.
-При первом запуске скачиваются библиотеки: нужен интернет.
-  А. Установка: в распакованной папке правой кнопкой «Открыть в терминале» и введите
-     sudo apt install ./DownloadsCleaner-Setup.deb
-     Затем откройте «Очистка загрузок» из меню.
-  Б. Без установки: в терминале этой папки введите  bash run.sh
-По умолчанию открывается ваша папка «Загрузки». Настройки и журналы: ~/.local/share/DownloadsCleaner
+6. WHAT IT CANNOT DO
+It does not listen to speech or look at video frames. For a video named with random letters and digits,
+or transliterated, the author is usually "not found": type the name yourself in the "After" column.
+Copies are searched only in the folder itself, not inside the author folders.
 
-ГДЕ ЛЕЖИТ ПАМЯТЬ ПРОГРАММЫ
-%LOCALAPPDATA%\DownloadsCleaner: настройки, дата прошлого запуска, журналы (папка logs).
+7. FILES IN THIS PACKAGE
+  DownloadsCleaner.exe    the program
+  README.txt              this file
