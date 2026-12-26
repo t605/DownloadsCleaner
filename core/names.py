@@ -6,6 +6,10 @@ VIDEO_EXT = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".wmv", ".flv", ".
 PDF_EXT = {".pdf"}
 MAX_STEM = 150
 
+# invisible marks that change the direction of text: never part of a file name
+INVISIBLE = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+ADJECTIVE_END = re.compile(r"(ский|ская|цкий|цкая|ина|ный|ной|ная|ое|ые)$", re.I)
+
 RESERVED = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
 
 # Words that are never part of a person's name.
@@ -18,6 +22,9 @@ video vid img screen recording lesson part day chapter module lecture course web
 the how and for with final copy new document scan file download
 основа основы середина корзина картина половина причина витамин витамины подарок молоко магазин легко
 питание дыхание здоровая спина шея растяжка гимнастика зарядка упражнения комплекс знак кулак
+английский французский немецкий испанский русский иврит язык медицина женщина мужчина физкультура анатомия
+психология математика физика химия биология история география литература экономика программирование
+утро вечер утренняя вечерняя начинающих
 """.split())
 
 FIRST_NAMES = set("""
@@ -43,13 +50,13 @@ def norm(text: str) -> str:
 
 def sanitize(stem: str) -> str:
     """A file name (without extension) that Windows accepts."""
-    text = stem.replace("«", "").replace("»", "").replace("“", "").replace("”", "").replace('"', "")
+    text = INVISIBLE.sub("", stem).replace("«", "").replace("»", "").replace("“", "").replace("”", "").replace('"', "")
     text = re.sub(r"(?<=\d):(?=\d)", "-", text)  # 10:30 -> 10-30
     text = re.sub(r"\s*[—–:]\s*", " - ", text)
     text = re.sub(r"[\\/*?<>|\x00-\x1f]", " ", text)
     text = re.sub(r"\s+", " ", text).strip(" .")
     text = text[:MAX_STEM].strip(" .-")
-    if text.split(".")[0].upper() in RESERVED:
+    if text.split(".")[0].strip().upper() in RESERVED:
         text = "_" + text
     return text
 
@@ -69,6 +76,38 @@ def surname_of(author: str) -> str:
     if SURNAME_END.search(first) and not SURNAME_END.search(last):
         return first
     return last
+
+
+def _first_name(author: str) -> str:
+    """The first name or first initial next to the surname, '' when there is none."""
+    surname = norm(surname_of(author))
+    for word in re.split(r"[\s,]+", author):
+        if word and norm(word) != surname:
+            return norm(word).split(".")[0]
+    return ""
+
+
+def conflicting(a: str, b: str) -> bool:
+    """Two people with one surname: both show a first name and the names differ."""
+    left, right = _first_name(a), _first_name(b)
+    if not left or not right:
+        return False
+    if len(left) == 1 or len(right) == 1:
+        return left[0] != right[0]
+    return left != right
+
+
+def doubtful(author: str, known: dict) -> bool:
+    """One unknown word that could also be an adjective or an ordinary word."""
+    return len(author.split()) == 1 and norm(author) not in known and bool(ADJECTIVE_END.search(author))
+
+
+def plausible_typed(author: str) -> bool:
+    """Is what stands before the separator in a typed name a person at all?"""
+    words = author.split()
+    return 0 < len(words) <= 3 and all(
+        (w[0].isupper() or "\u0590" <= w[0] <= "\u05ff") and not any(c.isdigit() for c in w)
+        and norm(w) not in NOT_NAMES for w in words)
 
 
 def looks_like_person(text: str, known: dict, from_field: bool = False) -> bool:

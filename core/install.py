@@ -10,7 +10,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .i18n import tr
 from .version import VERSION
 
 NAME = "DownloadsCleaner"
@@ -18,6 +17,7 @@ UNINSTALL_KEY = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{NAME}"
 NO_WINDOW = 0x08000000
 
 MAKE_SHORTCUTS = """
+$ErrorActionPreference = 'Stop'
 $shell = New-Object -ComObject WScript.Shell
 foreach ($folder in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
     $link = $shell.CreateShortcut((Join-Path $folder 'DownloadsCleaner.lnk'))
@@ -27,6 +27,7 @@ foreach ($folder in [Environment]::GetFolderPath('Desktop'), [Environment]::GetF
 }
 """
 REMOVE_SHORTCUTS = """
+$ErrorActionPreference = 'Stop'
 foreach ($folder in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
     $link = Join-Path $folder 'DownloadsCleaner.lnk'
     if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link }
@@ -43,16 +44,25 @@ def target() -> Path:
     return Path(base) / "Programs" / NAME / f"{NAME}.exe"
 
 
+def system32() -> Path:
+    """Windows tools are started by their full path, never whatever lies next to the program."""
+    return Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32"
+
+
 def powershell(script: str, exe: Path):
-    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], check=True,
-                   env={**os.environ, "DC_TARGET": str(exe)}, creationflags=NO_WINDOW if sys.platform == "win32" else 0,
-                   capture_output=True, timeout=60)
+    program = system32() / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    result = subprocess.run([str(program), "-NoProfile", "-NonInteractive", "-Command", script],
+                            env={**os.environ, "DC_TARGET": str(exe)},
+                            creationflags=NO_WINDOW if sys.platform == "win32" else 0,
+                            capture_output=True, timeout=60)
+    if result.returncode:
+        raise OSError(result.stderr.decode(errors="replace").strip()[:500] or f"PowerShell: {result.returncode}")
 
 
 def register(exe: Path):
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
-        for name, value in (("DisplayName", tr("Очистка загрузок")), ("DisplayVersion", VERSION),
+        for name, value in (("DisplayName", "Downloads Cleaner"), ("DisplayVersion", VERSION),
                             ("DisplayIcon", str(exe)), ("InstallLocation", str(exe.parent)),
                             ("Publisher", "Michael"), ("UninstallString", f'"{exe}" --uninstall')):
             winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
@@ -78,10 +88,13 @@ def install(source: Path, run=powershell, add_entry=register) -> Path:
 
 
 def delete_later(exe: Path):
-    """A running program cannot delete itself: a hidden command does it a few seconds after we close."""
-    command = f'ping 127.0.0.1 -n 4 >nul & del /f /q "{exe}" & rmdir "{exe.parent}"'
-    subprocess.Popen(f'cmd.exe /s /c "{command}"', creationflags=NO_WINDOW if sys.platform == "win32" else 0,
-                     cwd=str(exe.parent.parent))
+    """A running program cannot delete itself: a hidden command tries for half a minute after we close."""
+    wait = f'"{system32() / "PING.EXE"}" 127.0.0.1 -n 2 >nul'
+    command = (f'for /l %i in (1,1,30) do @(if exist "{exe}" ({wait} & del /f /q "{exe}" 2>nul))'
+               f' & rmdir "{exe.parent}"')
+    shell = system32() / "cmd.exe"
+    subprocess.Popen(f'"{shell}" /s /c "{command}"', creationflags=NO_WINDOW if sys.platform == "win32" else 0,
+                     cwd=str(system32()))
 
 
 def uninstall(run=powershell, remove_entry=unregister, delete=delete_later):

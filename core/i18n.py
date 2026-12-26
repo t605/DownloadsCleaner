@@ -18,9 +18,16 @@ def is_rtl() -> bool:
     return _current == "he"
 
 
-def tr(text: str, **values) -> str:
+def isolate(text: str) -> str:
+    """In Hebrew, a name in the middle of a sentence keeps its own direction."""
+    return f"\u2068{text}\u2069" if is_rtl() and text else text
+
+
+def tr(text: str, /, **values) -> str:
     if _current != "ru" and text in TABLE:
         text = TABLE[text][0 if _current == "en" else 1]
+    if values and is_rtl():
+        values = {name: isolate(value) if isinstance(value, str) else value for name, value in values.items()}
     return text.format(**values) if values else text
 
 
@@ -52,7 +59,7 @@ TABLE = {
     "Файл": ("File", "קובץ"),
     "Похожий файл": ("Similar file", "קובץ דומה"),
     "Почему оставлены оба": ("Why both are kept", "למה שניהם נשארו"),
-    "Подтвердить удаление": ("Confirm deleting", "אישור המחיקה"),
+    "Подтвердить удаление": ("Confirm deletion", "אישור המחיקה"),
     "Неясные случаи: программа их не удаляет": ("Unclear cases: the program does not delete them",
                                                 "מקרים לא ברורים: התוכנה לא מוחקת אותם"),
     "Копии": ("Copies", "עותקים"),
@@ -62,18 +69,21 @@ TABLE = {
     "По папкам": ("By folders", "לפי תיקיות"),
     "Файл без автора": ("File without an author", "קובץ ללא מחבר"),
     "Вид": ("Type", "סוג"),
-    "Видео → «Под вопросом»": ("Videos → “Под вопросом”", "סרטונים ← «Под вопросом»"),
-    "PDF → «Книги для сортировки»": ("PDF → “Книги для сортировки”", "PDF ← «Книги для сортировки»"),
+    "Видео → «Под вопросом»": ("Videos → “Под вопросом”",
+                                "סרטונים ← \u2066«Под вопросом»\u2069\u200f"),
+    "PDF → «Книги для сортировки»": ("PDF → “Книги для сортировки”",
+                                    "PDF\u200f ← \u2066«Книги для сортировки»\u2069\u200f"),
     "Эти файлы переносятся только этими двумя кнопками.": ("These files are moved only by these two buttons.",
                                                            "הקבצים האלה עוברים רק בעזרת שני הכפתורים האלה."),
     "Без автора": ("No author", "ללא מחבר"),
     "Открыть журнал": ("Open the log", "פתיחת היומן"),
     "Итог": ("Summary", "סיכום"),
-    "Выберите диск и нажмите «Сканировать». Копируется всё из папки вместе с подпапками; "
-    "ничего не переносится и не удаляется.": (
-        "Choose a disk and press “Scan”. Everything in the folder is copied, subfolders included; "
+    "Выберите диск и нажмите «Сканировать». Копируется папка вместе с подпапками, кроме того, что "
+    "пропускается по правилам; ничего не переносится и не удаляется.": (
+        "Choose a disk and press “Scan”. The folder is copied with its subfolders, except what the rules leave out; "
         "nothing is moved or deleted.",
-        "בחרו דיסק ולחצו על «סריקה». כל מה שבתיקייה מועתק, כולל תיקיות משנה; שום דבר לא מוזז ולא נמחק."),
+        "בחרו דיסק ולחצו על «סריקה». התיקייה מועתקת עם תיקיות המשנה, חוץ ממה שהכללים משאירים בחוץ; "
+        "שום דבר לא מוזז ולא נמחק."),
     "Размер": ("Size", "גודל"),
     "Состояние": ("State", "מצב"),
     "Подтвердить копирование": ("Confirm copying", "אישור ההעתקה"),
@@ -83,8 +93,38 @@ TABLE = {
     "Настройки сохранены. Нажмите «Сканировать».": ("Settings saved. Press “Scan”.",
                                                     "ההגדרות נשמרו. לחצו על «סריקה»."),
     "Ошибка: {text}": ("Error: {text}", "שגיאה: {text}"),
-    "Идёт работа. Дождитесь окончания и закройте окно.": (
-        "Still working. Wait until it finishes, then close the window.", "העבודה נמשכת. חכו לסיום ואז סגרו את החלון."),
+    "Идёт работа. Дождитесь окончания или нажмите «Остановить».": (
+        "Still working. Wait until it finishes, or press “Stop”.", "העבודה נמשכת. חכו לסיום או לחצו על «עצירה»."),
+    "Остановить": ("Stop", "עצירה"),
+    "Останавливаю…": ("Stopping…", "עוצר…"),
+    "Остановлено. Ничего не изменено.": ("Stopped. Nothing was changed.", "נעצר. שום דבר לא השתנה."),
+    "Остановлено. Уже скопированные файлы остались на диске.": (
+        "Stopped. The files already copied stay on the disk.", "נעצר. הקבצים שכבר הועתקו נשארו בדיסק."),
+    "Файл настроек был повреждён и сохранён как settings.json.bad. Проверьте «Настройки»: исключения могли потеряться.": (
+        "The settings file was damaged and is kept as settings.json.bad. Check “Settings”: exclusions may be lost.",
+        "קובץ ההגדרות היה פגום ונשמר בשם settings.json.bad. בדקו את «הגדרות»: ייתכן שהחריגים אבדו."),
+    "Непредвиденная ошибка: {text}. Подробности: {path}": (
+        "Unexpected error: {text}. Details: {path}", "שגיאה לא צפויה: {text}. פרטים: {path}"),
+    "Журнал не удалось записать: {error}": ("The log could not be written: {error}",
+                                            "לא ניתן היה לכתוב את היומן: {error}"),
+    "файл, который должен остаться, похоже обрывается раньше конца": (
+        "the file that would stay seems to end early", "הקובץ שאמור להישאר נקטע כנראה לפני הסוף"),
+    "автор из имени файла, проверьте": ("author from the file name, check", "המחבר משם הקובץ, לבדוק"),
+    "сначала вкладка «Переименование»": ("rename it first: the “Rename” tab", "קודם לשנות שם: לשונית «שינוי שמות»"),
+    "не удалось прочитать файл": ("the file could not be read", "לא ניתן היה לקרוא את הקובץ"),
+    "это ссылка на другую папку": ("this folder is a link to another place", "התיקייה הזו היא קישור למקום אחר"),
+    " Не удалось прочитать: {count}.": (" Could not be read: {count}.", " לא ניתן היה לקרוא: {count}."),
+    " Пропущено по правилам: {count}.": (" Left out by the rules: {count}.", " לא נכללו בגלל כללים: {count}."),
+    "Скопировано не всё. Причины показаны выше.": ("Not everything was copied. The reasons are shown above.",
+                                                   "לא הכול הועתק. הסיבות מוצגות למעלה."),
+    "Копии не стираются: они уходят в Корзину, откуда их можно вернуть.": (
+        "Copies are not erased: they go to the Recycle Bin, where you can bring them back.",
+        "העותקים לא נמחקים לתמיד: הם עוברים לסל המיחזור, ומשם אפשר להחזיר אותם."),
+    "Переименовывать нечего.": ("Nothing to rename.", "אין מה לשנות."),
+    "Копий не найдено.": ("No copies found.", "לא נמצאו עותקים."),
+    "Раскладывать нечего.": ("Nothing to sort.", "אין מה למיין."),
+    "Файлов без автора нет.": ("No files without an author.", "אין קבצים ללא מחבר."),
+    "Всё уже есть на диске.": ("The disk already has everything.", "הכול כבר נמצא בדיסק."),
     "Папка не найдена. Нажмите «Выбрать папку…».": ("Folder not found. Press “Choose folder…”.",
                                                     "התיקייה לא נמצאה. לחצו על «בחירת תיקייה…»."),
     "Прошлый запуск: {last}. Новых файлов: {new}.": ("Last run: {last}. New files: {new}.",
@@ -103,17 +143,17 @@ TABLE = {
         "מערכת קבצים: {fs}. כבר בדיסק: {present}. להעתקה: {need}, פנוי: {free}."),
     " Это FAT32: файлы больше 4 ГБ на такой диск не поместятся.": (
         " This is FAT32: files over 4 GB do not fit on such a disk.",
-        " זו FAT32: קבצים מעל 4GB לא ייכנסו לדיסק כזה."),
+        " זה FAT32: קבצים מעל 4GB לא ייכנסו לדיסק כזה."),
     " Места не хватает: снимите часть галочек.": (" Not enough space: untick some files.",
                                                   " אין מספיק מקום: בטלו חלק מהסימונים."),
     "Проверьте список. Ничего ещё не скопировано.": ("Check the list. Nothing has been copied yet.",
                                                      "בדקו את הרשימה. עדיין לא הועתק כלום."),
     "Б": ("B", "B"), "КБ": ("KB", "KB"), "МБ": ("MB", "MB"), "ГБ": ("GB", "GB"),
     "проверьте": ("check", "לבדוק"),
-    "это копия, сначала вкладка «Копии»": ("a copy: see the “Copies” tab first", "זה עותק: קודם לשונית «עותקים»"),
+    "это копия, сначала вкладка «Копии»": ("a copy: see the “Copies” tab first", "עותק: בדקו קודם בלשונית «עותקים»"),
     "имя занято, будет пропущен": ("name is taken, will be skipped", "השם תפוס, ידולג"),
     "[папка курса] {name}": ("[course folder] {name}", "[תיקיית קורס] {name}"),
-    "автор угадан по тексту, проверьте": ("author guessed from the text, check", "המחבר נוחש מהטקסט, לבדוק"),
+    "автор угадан по тексту, проверьте": ("author guessed from the text, check", "המחבר הוא ניחוש מהטקסט, כדאי לבדוק"),
     "имя ещё не изменено": ("not renamed yet", "השם עדיין לא שונה"),
     "новая папка": ("new folder", "תיקייה חדשה"),
     "видео": ("video", "סרטון"),
@@ -145,9 +185,9 @@ TABLE = {
     "Пропущено: {count}": ("Skipped: {count}", "דולגו: {count}"),
     "Неясные копии, оставлены оба файла: {count}": ("Unclear copies, both files kept: {count}",
                                                     "עותקים לא ברורים, שני הקבצים נשארו: {count}"),
-    "  {a}  и  {b}: {why}": ("  {a}  and  {b}: {why}", "  {a}  ו־  {b}: {why}"),
+    "  {a}  и  {b}: {why}": ("  {a}  and  {b}: {why}", "  {a}  וגם {b}: {why}"),
     "Не тронуто по правилам и исключениям: {count}": ("Left alone by rules and exclusions: {count}",
-                                                      "לא נגענו לפי כללים וחריגים: {count}"),
+                                                      "לא נגענו בהם בגלל כללים וחריגים: {count}"),
     "Журнал: {path}": ("Log: {path}", "יומן: {path}"),
     "появится после первого действия": ("appears after the first action", "יופיע אחרי הפעולה הראשונה"),
     # settings
@@ -170,17 +210,17 @@ TABLE = {
     "Программа установится только для вас, без прав администратора. Появятся значки на рабочем столе и в меню «Пуск».": (
         "The program is installed for you only, without administrator rights. "
         "Icons appear on the desktop and in the Start menu.",
-        "התוכנה תותקן רק עבורכם, בלי הרשאות מנהל. יופיעו סמלים בשולחן העבודה ובתפריט התחל."),
+        "התוכנה תותקן רק עבורכם, בלי הרשאות מנהל. יופיעו סמלים בשולחן העבודה ובתפריט «התחל»."),
     "Удалить": ("Remove", "הסרה"),
     "Установить": ("Install", "התקנה"),
     "Программа удалена.": ("The program has been removed.", "התוכנה הוסרה."),
     "Готово. Значок «DownloadsCleaner» есть на рабочем столе и в меню «Пуск».": (
         "Done. The “DownloadsCleaner” icon is on the desktop and in the Start menu.",
-        "סיימנו. הסמל «DownloadsCleaner» נמצא בשולחן העבודה ובתפריט התחל."),
+        "סיימנו. הסמל «DownloadsCleaner» נמצא בשולחן העבודה ובתפריט «התחל»."),
     "Запустить": ("Start", "הפעלה"),
     "Закрыть": ("Close", "סגירה"),
     "Не получилось: закройте программу «Очистка загрузок» и попробуйте ещё раз.": (
-        "It did not work: close the “Downloads Cleaner” program and try again.",
+        "Could not finish: close the “Downloads Cleaner” program and try again.",
         "לא הצלחנו: סגרו את התוכנה «ניקוי הורדות» ונסו שוב."),
     "Не получилось: {error}": ("It did not work: {error}", "לא הצלחנו: {error}"),
     # scanning, copies, authors
@@ -206,7 +246,7 @@ TABLE = {
     "Диск не найден. Подключите его и выберите заново.": ("Disk not found. Connect it and choose it again.",
                                                           "הדיסק לא נמצא. חברו אותו ובחרו מחדש."),
     "Папка-источник и диск не должны лежать друг в друге.": (
-        "The source folder and the disk must not be inside each other.",
+        "The source folder and the disk must not be one inside the other.",
         "תיקיית המקור והדיסק לא יכולים להיות אחד בתוך השני."),
     "на диске другой файл с этим именем": ("the disk has a different file with this name",
                                            "בדיסק יש קובץ אחר באותו שם"),

@@ -1,4 +1,4 @@
-﻿Downloads Cleaner (DownloadsCleaner), Version 1.1.0
+﻿Downloads Cleaner (DownloadsCleaner), Version 1.2.0
 Built with Claude Code.
 
 CONTENTS
@@ -30,12 +30,13 @@ Without installing: unzip DownloadsCleaner.zip into a folder of your own and run
 Linux Mint: unpack DownloadsCleaner-Linux.tar.gz, open a terminal in the unpacked folder, then
   sudo apt install ./DownloadsCleaner-Setup.deb     (install, then open it from the menu)
   bash run.sh                                       (or run without installing)
-The Linux build of version 1.1.0 has not been tried on a Linux computer yet.
+Linux Mint 21 or newer (Python 3.10 or newer).
+The Linux build of version 1.2.0 has not been tried by hand on a Linux computer yet.
 
 4. HOW TO USE
   1. Check the "Folder" field (on Windows it starts at D:\Downloads). "Choose folder..." picks another one.
-  2. Press "Scan". Scanning changes nothing.
-  3. "Copies" tab: check what is deleted and what stays, then press "Confirm deleting".
+  2. Press "Scan". Scanning changes nothing. "Stop" interrupts long work.
+  3. "Copies" tab: check what is deleted and what stays, then press "Confirm deletion".
      Files go to the Recycle Bin. If Windows asks to delete PERMANENTLY, answer "No".
   4. "Rename" tab: double-click a cell in "After" to correct a name. Write it as
      "Author. Title" (video) or "Author - Title" (PDF). Press "Confirm renaming".
@@ -48,7 +49,7 @@ Copy to an OnKey disk: connect the disk, press "Copy to OnKey disk" at the top, 
 disk, press "Scan", then "Confirm copying". Files are only copied. Nothing on the disk is overwritten.
 
 Settings (button at the top): "Never touch" and "Do not sort into folders".
-Always skipped: Coursera files, exe, desktop.ini, unfinished downloads.
+Always skipped: Coursera files, exe, shortcuts, desktop.ini, hidden files, unfinished downloads.
 
 5. TROUBLESHOOTING
 - "Folder not found": press "Choose folder..." and pick your downloads folder.
@@ -62,5 +63,8 @@ or transliterated, the author is usually "not found": type the name yourself in 
 Copies are searched only in the folder itself, not inside the author folders.
 
 7. FILES IN THIS PACKAGE
-  DownloadsCleaner.exe    the program
-  README.txt              this file
+  DownloadsCleaner.exe     the program
+  README.txt               this file
+  LICENSE                  licence of the program's source code (MIT)
+  THIRD-PARTY-NOTICES.txt  the libraries inside and their licences
+  licenses                 the full licence texts

@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 
 from .i18n import tr
+from . import meta
+from .paths import is_link
 from .recycle import to_recycle_bin
 
 
@@ -33,13 +35,29 @@ def rename(item, new_name: str, journal) -> bool:
     return True
 
 
-def remove(removal, journal, trash=to_recycle_bin) -> bool:
+def unchanged(item) -> bool:
+    stat = item.path.stat()
+    return stat.st_size == item.size and abs(stat.st_mtime - item.mtime) < 0.01
+
+
+def same_bytes(removal) -> bool:
+    try:
+        return meta.md5(removal.remove.path) == meta.md5(removal.keep.path)
+    except OSError:
+        return False
+
+
+def remove(removal, journal, trash=to_recycle_bin, proven=None) -> bool:
+    """proven: the answer of same_bytes(), when the window has already read the files in the background."""
     item, keep = removal.remove, removal.keep
     try:
         for check in (item, keep):  # nothing may have changed since the table was shown
-            if check.gone or check.path.stat().st_size != check.size:
+            if check.gone and not check.moved or not unchanged(check):
                 journal.write("удаление копии", item.name, "", False, tr("файлы изменились после сканирования"))
                 return False
+        if removal.exact and not (same_bytes(removal) if proven is None else proven):
+            journal.write("удаление копии", item.name, "", False, tr("файлы изменились после сканирования"))
+            return False
         trash(item.path)
     except OSError as error:
         journal.write("удаление копии", item.name, "", False, str(error))
@@ -56,6 +74,9 @@ def move(planned, root: Path, journal) -> bool:
     destination = folder / source.name
     shown = f"{planned.folder}{os.sep}{source.name}"
     try:
+        if is_link(folder):
+            journal.write(what, source.name, shown, False, tr("это ссылка на другую папку"))
+            return False
         folder.mkdir(exist_ok=True)
         if os.path.lexists(destination):
             journal.write(what, source.name, shown, False, tr("в папке уже есть такое имя"))
@@ -65,6 +86,7 @@ def move(planned, root: Path, journal) -> bool:
         journal.write(what, source.name, shown, False, str(error))
         return False
     if planned.item:
-        planned.item.gone = True
+        planned.item.path, planned.item.proposed = destination, destination.name
+        planned.item.gone = planned.item.moved = True
     journal.write(what, source.name, shown)
     return True

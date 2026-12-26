@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .i18n import tr
-from . import meta
+from . import cancel, meta
+from .paths import is_link
 from .scan import TEMP_EXT, excluded, is_hidden
 
 FAT32_LIMIT = 4 * 1024 ** 3 - 1
@@ -19,26 +20,60 @@ SKIP_DIRS = {"$recycle.bin", "system volume information", "_rename"}
 class CopyTask:
     relative: str
     size: int
-    status: str          # copy, present, elsewhere, conflict, too_big
+    status: str          # copy, present, elsewhere, conflict, too_big, unreadable
     note: str = ""
 
 
-def walk(root: Path, patterns):
-    for current, directories, files in os.walk(root):
-        directories[:] = sorted(d for d in directories
-                                if d.lower() not in SKIP_DIRS and not d.startswith(".") and not excluded(d, patterns))
+def walk(root: Path, patterns, unreadable=None, left=None):
+    """(relative name, size) of every file to look at. What cannot be read goes to unreadable,
+    what the rules leave out goes to left."""
+    root = Path(root)
+
+    def relative(path):
+        return Path(os.path.relpath(path, root)).as_posix()
+
+    def failed(error):
+        if unreadable is not None:
+            unreadable.append(relative(error.filename or root))
+
+    def leave(path):
+        if left is not None:
+            left.append(relative(path))
+
+    for current, directories, _ in os.walk(root, onerror=failed):
+        cancel.check()
+        kept = []
+        for name in sorted(directories):
+            path = os.path.join(current, name)
+            if name.lower() in SKIP_DIRS or is_link(path):
+                continue
+            if name.startswith(".") or excluded(name, patterns):
+                leave(path)
+            else:
+                kept.append(name)
+        directories[:] = kept
         try:
             with os.scandir(current) as found:
                 entries = sorted(found, key=lambda e: e.name.lower())
-        except OSError:
+        except OSError as error:
+            failed(error)
             continue
         for entry in entries:
-            if not entry.is_file(follow_symlinks=False) or is_hidden(entry):
+            try:
+                if not entry.is_file(follow_symlinks=False) or is_hidden(entry):
+                    continue
+                suffix = Path(entry.name).suffix.lower()
+                if suffix in TEMP_EXT or suffix == ".dcpart":
+                    continue
+                if excluded(entry.name, patterns):
+                    leave(entry.path)
+                    continue
+                size = entry.stat().st_size
+            except OSError:
+                if unreadable is not None:
+                    unreadable.append(relative(entry.path))
                 continue
-            path = Path(entry.path)
-            if path.suffix.lower() in TEMP_EXT or path.suffix.lower() == ".dcpart" or excluded(entry.name, patterns):
-                continue
-            yield path.relative_to(root).as_posix(), entry.stat().st_size
+            yield relative(entry.path), size
 
 
 def filesystem(path: Path) -> str:
@@ -75,7 +110,7 @@ def check_folders(source: Path, disk: Path) -> str:
     return ""
 
 
-def compare(source: Path, disk: Path, patterns, fs=None, progress=None):
+def compare(source: Path, disk: Path, patterns, fs=None, progress=None, left=None):
     fs = filesystem(disk) if fs is None else fs
     on_disk = dict(walk(disk, []))
     lower = {name.lower(): name for name in on_disk}
@@ -90,13 +125,22 @@ def compare(source: Path, disk: Path, patterns, fs=None, progress=None):
         return hashes[name]
 
     tasks = []
-    files = list(walk(source, patterns))
+    unreadable = []
+    files = list(walk(source, patterns, unreadable, left))
     for number, (relative, size) in enumerate(files):
+        cancel.check()
         if progress:
             progress(tr("Сравниваю: {name}", name=relative), number, len(files))
         existing = lower.get(relative.lower())
         if existing is not None:
-            if on_disk[existing] == size:
+            try:  # same name, size and date; with another date the content decides
+                same = on_disk[existing] == size and (
+                    abs((source / relative).stat().st_mtime - (disk / existing).stat().st_mtime) <= 2
+                    or meta.md5(source / relative) == disk_md5(existing))
+            except OSError:
+                tasks.append(CopyTask(relative, size, "unreadable", tr("не удалось прочитать файл")))
+                continue
+            if same:
                 tasks.append(CopyTask(relative, size, "present"))
             else:
                 tasks.append(CopyTask(relative, size, "conflict", tr("на диске другой файл с этим именем")))
@@ -114,6 +158,7 @@ def compare(source: Path, disk: Path, patterns, fs=None, progress=None):
             tasks.append(CopyTask(relative, size, "too_big", tr("больше 4 ГБ, на FAT32 не поместится")))
         else:
             tasks.append(CopyTask(relative, size, "copy"))
+    tasks += [CopyTask(name, 0, "unreadable", tr("не удалось прочитать файл")) for name in unreadable]
     return tasks, fs
 
 
@@ -121,7 +166,8 @@ def free_space(disk: Path) -> int:
     return shutil.disk_usage(disk).free
 
 
-def copy_one(source: Path, disk: Path, task: CopyTask, journal) -> bool:
+def copy_one(source: Path, disk: Path, task: CopyTask, journal, written=None) -> bool:
+    """written(bytes) is told about every block, for the progress bar."""
     origin, destination = source / task.relative, disk / task.relative
     partial = destination.with_name(destination.name + ".dcpart")
     created = False
@@ -130,12 +176,17 @@ def copy_one(source: Path, disk: Path, task: CopyTask, journal) -> bool:
         if os.path.lexists(destination):
             journal.write("копирование", task.relative, str(destination), False, tr("имя уже занято"))
             return False
+        if partial.is_file() and not is_link(partial):
+            partial.unlink()  # left over from our own interrupted copy
         digest = hashlib.md5()
         with open(origin, "rb") as reader, open(partial, "xb") as writer:
             created = True
             for block in iter(lambda: reader.read(1 << 20), b""):
+                cancel.check()
                 digest.update(block)
                 writer.write(block)
+                if written:
+                    written(len(block))
             writer.flush()
             os.fsync(writer.fileno())
         if meta.md5(partial) != digest.hexdigest():
@@ -148,9 +199,13 @@ def copy_one(source: Path, disk: Path, task: CopyTask, journal) -> bool:
             raise OSError(tr("имя уже занято"))
         os.rename(partial, destination)
     except OSError as error:
-        if created and partial.exists():
-            partial.unlink()  # our own unfinished copy
         journal.write("копирование", task.relative, str(destination), False, str(error))
         return False
+    finally:
+        try:
+            if created and partial.exists():
+                partial.unlink()  # our own unfinished copy: after an error or the Stop button
+        except OSError:
+            pass  # the disk is gone
     journal.write("копирование", task.relative, str(destination))
     return True

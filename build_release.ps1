@@ -32,7 +32,7 @@ if (-not (Select-String -LiteralPath 'README.txt' -SimpleMatch "Version $Version
 Write-Host "Version $Version"
 
 Step 'Logo'
-if (Test-Path -LiteralPath $Logo) { Copy-Item -LiteralPath $Logo -Destination 'assets\logo.ico' -Force }
+if (Test-Path -LiteralPath $Logo) { Copy-Item -LiteralPath $Logo -Destination 'assets\logo.ico' -Force -ErrorAction Stop }
 if (-not (Test-Path -LiteralPath 'assets\logo.ico')) { Stop-Build "Logo not found: $Logo" }
 
 Step 'Tests'
@@ -41,7 +41,8 @@ if ($LASTEXITCODE -ne 0) { Stop-Build 'Tests failed.' }
 
 Step 'Building DownloadsCleaner.exe (a few minutes)'
 & $Python -m PyInstaller --noconfirm --clean --onefile --windowed --name DownloadsCleaner `
-    --icon 'assets\app.ico' --add-data 'assets\logo.ico;assets' --add-data 'assets\app.ico;assets' --collect-all av main.py
+    --icon 'assets\app.ico' --add-data 'assets\logo.ico;assets' --add-data 'assets\app.ico;assets' `
+    --add-data 'LICENSE;.' --add-data 'THIRD-PARTY-NOTICES.txt;.' --add-data 'licenses;licenses' --collect-all av main.py
 if ($LASTEXITCODE -ne 0) { Stop-Build 'PyInstaller failed.' }
 
 Step 'Checking the new program'
@@ -57,12 +58,13 @@ $Setup = Join-Path $Release 'DownloadsCleaner-Setup.exe'
 $Packed = $false
 foreach ($Attempt in 1..20) {
     try {
-        Compress-Archive -LiteralPath @($Exe, (Join-Path $Root 'README.txt')) -DestinationPath $Zip -Force -ErrorAction Stop
+        $Files = @($Exe) + (@('README.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses') | ForEach-Object { Join-Path $Root $_ })
+        Compress-Archive -LiteralPath $Files -DestinationPath $Zip -Force -ErrorAction Stop
         # the Setup file is the same program: its name makes it install itself
         Copy-Item -LiteralPath $Exe -Destination $Setup -Force -ErrorAction Stop
         $Packed = $true
         break
-    } catch { Write-Host 'The new program is busy, trying again...'; Start-Sleep -Seconds 3 }
+    } catch { Write-Host "Could not pack yet, trying again: $_"; Start-Sleep -Seconds 3 }
 }
 if (-not $Packed) { Stop-Build "Could not pack the release: $Exe stayed busy." }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -71,7 +73,7 @@ $Names = @($Archive.Entries | ForEach-Object { $_.Name })
 $Archive.Dispose()
 if (($Names -notcontains 'DownloadsCleaner.exe') -or ($Names -notcontains 'README.txt')) { Stop-Build "The zip is incomplete: $Zip" }
 
-Step 'Linux package (goes to Google Drive, Linux Finished Projects\DownloadsCleaner)'
+Step 'Linux package (dist\DownloadsCleaner-Linux.tar.gz)'
 & $Python tools\make_linux_package.py
 if ($LASTEXITCODE -ne 0) { Stop-Build 'Could not make the Linux package.' }
 

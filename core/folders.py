@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import names
+from .paths import is_link
 from .scan import NO_AUTHOR_PDF, NO_AUTHOR_VIDEO, SERVICE_DIRS, COURSERA, excluded
 
 
@@ -23,7 +24,7 @@ def _course_head(name: str) -> str:
 
 def _directories(folder: Path, patterns):
     return sorted(e.name for e in os.scandir(folder)
-                  if e.is_dir(follow_symlinks=False) and names.norm(e.name) not in SERVICE_DIRS
+                  if e.is_dir(follow_symlinks=False) and not is_link(e.path) and names.norm(e.name) not in SERVICE_DIRS
                   and not COURSERA.search(e.name) and not e.name.startswith((".", "$"))
                   and not excluded(e.name, patterns))
 
@@ -37,7 +38,8 @@ def _main_folder(author: str, directories):
             if names.norm(directory) == wanted:
                 return directory
     for directory in plain:
-        if names.looks_like_person(directory, {}) and surname in names.norm(directory).split():
+        if names.looks_like_person(directory, {}) and surname in names.norm(directory).split() \
+                and not names.conflicting(author, directory):
             return directory
     return ""
 
@@ -47,9 +49,9 @@ def plan(folder: Path, items, patterns, keep_in_root=(), known=None):
     folder = Path(folder)
     directories = _directories(folder, patterns)
 
-    def stays(name):
-        low = names.norm(name)
-        return any(names.norm(p) and names.norm(p) in low for p in keep_in_root)
+    def stays(*texts):
+        lows = [names.norm(t) for t in texts if t]
+        return any(names.norm(p) and any(names.norm(p) in low for low in lows) for p in keep_in_root)
 
     courses = {}
     for directory in directories:
@@ -58,27 +60,37 @@ def plan(folder: Path, items, patterns, keep_in_root=(), known=None):
             courses.setdefault(names.norm(names.surname_of(head)), []).append((directory, head))
 
     moves, planned = [], {}
+    wanted = [i for i in items if not i.gone and i.kind != "other" and i.author]
+    authors = [i.author for i in wanted] + [head for group in courses.values() for _, head in group]
+
+    def shared(author):
+        """Another person with the same surname is about: a folder named by surname would mix them."""
+        surname = names.norm(names.surname_of(author))
+        return any(names.norm(names.surname_of(other)) == surname and names.conflicting(author, other)
+                   for other in authors)
 
     def target(author):
         existing = _main_folder(author, directories)
         if existing:
             return existing, False
-        surname = names.surname_of(author)
-        key = names.norm(surname)
-        planned.setdefault(key, names.sanitize(surname))
-        return planned[key], True
+        name = author if shared(author) else names.surname_of(author)
+        planned.setdefault(names.norm(name), names.sanitize(name))
+        return planned[names.norm(name)], True
 
     for key, group in sorted(courses.items()):
-        if len(group) < 2 or any(stays(d) for d, _ in group):
+        if len(group) < 2 or any(stays(d, head) for d, head in group):
+            continue
+        if any(names.conflicting(a, b) for _, a in group for _, b in group):
             continue
         name, new = target(group[0][1])
-        moves += [Move(folder / d, name, None, new) for d, _ in group]
+        if not excluded(name, patterns) and not stays(name):
+            moves += [Move(folder / d, name, None, new) for d, _ in group]
 
-    for item in items:
-        if item.gone or item.kind == "other" or not item.author or stays(item.name):
+    for item in wanted:
+        if stays(item.name, item.proposed, item.author):
             continue
         name, new = target(item.author)
-        if name:
+        if name and not excluded(name, patterns) and not stays(name):
             moves.append(Move(item.path, name, item, new))
     return moves
 

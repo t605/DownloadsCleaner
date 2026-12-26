@@ -35,14 +35,18 @@ QHeaderView {{ background: transparent; }}
 QHeaderView::section {{ background: transparent; color: {MUTED}; border: none; border-bottom: 1px solid {EDGE};
     padding: 6px 8px; font-weight: 600; }}
 QTableCornerButton::section {{ background: transparent; border: none; }}
-QTableView::indicator, QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 5px; border: 1px solid {EDGE};
-    background: {CONTROL}; }}
+QTableView::indicator, QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 5px;
+    border: 1px solid rgba(255,255,255,0.55); background: {CONTROL}; }}
 QTableView::indicator:checked, QCheckBox::indicator:checked {{ background: {ACCENT}; border: 1px solid white; }}
 QTabWidget::pane {{ border: none; }}
 QTabBar {{ background: transparent; }}
 QTabBar::tab {{ background: {CONTROL}; border: 1px solid rgba(255,255,255,0.13); border-radius: 16px; padding: 7px 18px;
     min-height: 20px; margin: 2px 4px; color: {MUTED}; }}
 QTabBar::tab:selected {{ background: {ACCENT}; color: white; font-weight: 700; }}
+QPushButton:focus, QPushButton#primary:focus, QPushButton#mode:checked:focus {{ border: 2px solid #67e8f9; }}
+QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus {{ border: 2px solid #67e8f9; }}
+QCheckBox::indicator:focus {{ border: 2px solid #67e8f9; }}
+QTabBar::tab:focus {{ border: 2px solid #67e8f9; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; }}
 QScrollBar::handle {{ background: {EDGE}; border-radius: 5px; min-height: 40px; min-width: 40px; }}
