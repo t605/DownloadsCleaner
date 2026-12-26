@@ -56,6 +56,7 @@ class Window(unittest.TestCase):
         self.wait()
         self.assertEqual(self.files(), before, "a scan must not change anything")
         window.do_delete()
+        self.wait()
         self.assertEqual(sorted(self.deleted), sorted(["Картавенко. Плечи (1).mp4", "Луганский. Спина 720p.mp4",
                                                        "Арсенян колено запись.mp4"]))
         window.do_rename()

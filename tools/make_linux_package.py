@@ -25,7 +25,8 @@ def text(path: Path) -> bytes:
 def program_files() -> dict:
     """relative name -> (content, mode)"""
     files = {"run.sh": (text(ROOT / "linux" / "run.sh"), 0o755)}
-    for name in ("main.py", "requirements.txt", "README.txt", "THIRD-PARTY-NOTICES.txt"):
+    for name in ("main.py", "requirements.txt", "README.txt", "LICENSE", "THIRD-PARTY-NOTICES.txt",
+                 "licenses/GPL-3.0.txt", "licenses/LGPL-3.0.txt"):
         files[name] = (text(ROOT / name), 0o644)
     files["assets/logo.ico"] = ((ROOT / "assets" / "logo.ico").read_bytes(), 0o644)  # the owner's logo, unchanged
     files["assets/app.ico"] = ((ROOT / "assets" / "app.ico").read_bytes(), 0o644)

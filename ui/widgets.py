@@ -1,7 +1,9 @@
 """A table with a tick box in the first column, and a background worker."""
 from PySide6.QtCore import QThread, Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem
+
+from core import cancel, paths
 
 from . import theme
 from .language import shown
@@ -17,6 +19,8 @@ class CheckTable(QTableWidget):
         self.offset = 1 if checkable else 0
         self.setHorizontalHeaderLabels(([""] if checkable else []) + headers)
         self.verticalHeader().setVisible(False)
+        self.setTabKeyNavigation(False)  # Tab leaves the table; arrows move inside it
+        self.empty = ""                  # what to say when there is nothing to show
         self.setAlternatingRowColors(True)
         self.setShowGrid(False)
         self.setWordWrap(False)
@@ -31,13 +35,15 @@ class CheckTable(QTableWidget):
             column = index + self.offset
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch if share
                                         else QHeaderView.ResizeMode.ResizeToContents)
-        self._keys, self._filling = [], False
+        self._keys, self._defaults, self._filling = [], [], False
         self.itemChanged.connect(self._item_changed)
 
     def fill(self, rows):
         """rows: (key, [cell texts], checked, tone) where tone is '', 'warn' or 'good'."""
         self._filling = True
         self._keys = [row[0] for row in rows]
+        self._defaults = [bool(row[2]) for row in rows]
+        self.setRowCount(0)  # refilling rows in place gets very slow with many of them
         self.setRowCount(len(rows))
         for line, (_, cells, checked, tone) in enumerate(rows):
             if self.checkable:
@@ -57,6 +63,28 @@ class CheckTable(QTableWidget):
                 self.setItem(line, index + self.offset, cell)
         self._filling = False
         self.changed.emit()
+
+    def keyPressEvent(self, event):
+        line = self.currentRow()
+        if self.checkable and event.key() == Qt.Key.Key_Space and line >= 0:
+            box = self.item(line, 0)
+            box.setCheckState(Qt.CheckState.Unchecked if box.checkState() == Qt.CheckState.Checked
+                              else Qt.CheckState.Checked)
+            return
+        super().keyPressEvent(event)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.empty and not self.rowCount():
+            painter = QPainter(self.viewport())
+            painter.setPen(QColor(theme.MUTED))
+            painter.drawText(self.viewport().rect(), Qt.AlignmentFlag.AlignCenter, self.empty)
+
+    def changes(self):
+        """(key, ticked) for the rows the person set differently from how the program showed them."""
+        ticked = {id(k) for k in self.checked()}
+        return [(key, id(key) in ticked) for key, default in zip(self._keys, self._defaults)
+                if (id(key) in ticked) != default]
 
     def checked(self):
         return [key for line, key in enumerate(self._keys)
@@ -79,6 +107,7 @@ class Worker(QThread):
     progress = Signal(str, int, int)
     done = Signal(object)
     failed = Signal(str)
+    stopped = Signal()
 
     def __init__(self, job, parent=None):
         super().__init__(parent)
@@ -87,5 +116,8 @@ class Worker(QThread):
     def run(self):
         try:
             self.done.emit(self.job(self.progress.emit))
+        except cancel.Cancelled:
+            self.stopped.emit()
         except Exception as error:  # shown to the person instead of a silent stop
+            paths.log_error()
             self.failed.emit(f"{type(error).__name__}: {error}")

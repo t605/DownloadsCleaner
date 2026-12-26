@@ -1,8 +1,28 @@
-DownloadsCleaner uses these libraries. Each keeps its own licence.
+Downloads Cleaner: third-party software
 
-PySide6 (Qt for Python)   LGPL-3.0       https://doc.qt.io/qtforpython/
-PyAV                      BSD-3-Clause   https://github.com/PyAV-Org/PyAV
-  its binary packages contain FFmpeg libraries, including GPL parts (x264, x265)
-pypdf                     BSD-3-Clause   https://github.com/py-pdf/pypdf
-Send2Trash (Linux only)   BSD-3-Clause   https://github.com/arsenetar/send2trash
-Python (inside the Windows files)  PSF   https://www.python.org/
+The source code of Downloads Cleaner is under the MIT licence (see LICENSE).
+
+The Windows files (DownloadsCleaner.exe, DownloadsCleaner-Setup.exe) also contain the libraries below.
+PyAV brings FFmpeg with GPL parts (x264, x265), so each Windows file AS A WHOLE is distributed
+under the GNU General Public License, version 3 (licenses/GPL-3.0.txt).
+The Linux package contains only the program's own source code; the libraries are downloaded from
+pypi.org on the first start and keep their own licences.
+
+Library                      Licence                                   Source code
+PySide6 and shiboken6 (Qt)   LGPL-3.0 OR GPL-2.0 OR GPL-3.0            https://code.qt.io/cgit/pyside/pyside-setup.git/
+Qt                           LGPL-3.0 (licenses/LGPL-3.0.txt)          https://download.qt.io/official_releases/qt/
+PyAV                         BSD-3-Clause                              https://github.com/PyAV-Org/PyAV
+  how its FFmpeg is built                                              https://github.com/PyAV-Org/pyav-ffmpeg
+  FFmpeg                     LGPL-2.1+, built here with GPL parts      https://git.ffmpeg.org/ffmpeg.git
+  x264                       GPL-2.0-or-later                          https://code.videolan.org/videolan/x264
+  x265                       GPL-2.0-or-later                          https://bitbucket.org/multicoreware/x265_git
+  other codec libraries inside FFmpeg keep their own licences, listed in pyav-ffmpeg
+pypdf                        BSD-3-Clause                              https://github.com/py-pdf/pypdf
+cryptography                 Apache-2.0 OR BSD-3-Clause                https://github.com/pyca/cryptography
+Send2Trash (Linux only)      BSD-3-Clause                              https://github.com/arsenetar/send2trash
+Python (inside the .exe)     PSF License                               https://github.com/python/cpython
+PyInstaller bootloader       GPL-2.0 with an exception that allows     https://github.com/pyinstaller/pyinstaller
+                             any licence for the built program
+
+The exact library versions are in requirements.txt. Qt is used unchanged and as separate library
+files inside the program; you may replace them by building from this source with your own copy of Qt.

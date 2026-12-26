@@ -17,7 +17,8 @@ class SetupWindow(GlassDialog):
     def __init__(self, uninstall=False):
         super().__init__()
         self.uninstall, self.installed, self.removed, self.problem = uninstall, None, False, None
-        self.settings = state.load_settings()
+        self.leftover = None  # the program file, deleted once this window is closed
+        self.settings = state.load_settings(keep=True)
         apply_language(self.settings["language"])
         self.setMinimumWidth(520)
         layout = QVBoxLayout(self)
@@ -76,6 +77,15 @@ class SetupWindow(GlassDialog):
         self.go.setText(tr("Запустить") if self.installed else tr("Удалить") if self.uninstall else tr("Установить"))
         self.go.setVisible(not self.removed)
 
+    def _delete_on_close(self, exe):
+        self.leftover = exe
+
+    def finish(self):
+        """Called after the window is gone: only then can the running program be deleted."""
+        if self.leftover:
+            install.delete_later(self.leftover)
+            self.leftover = None
+
     def act(self):
         if self.installed:  # the button now says "Start"
             subprocess.Popen([str(self.installed)], cwd=str(self.installed.parent))
@@ -84,7 +94,7 @@ class SetupWindow(GlassDialog):
         self.problem = None
         try:
             if self.uninstall:
-                install.uninstall()
+                install.uninstall(delete=self._delete_on_close)
                 self.removed = True
             else:
                 self.installed = install.install(Path(sys.executable))

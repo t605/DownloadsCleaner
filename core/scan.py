@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .i18n import tr
-from . import meta, names
+from . import cancel, meta, names
+from .paths import is_link
 
 TEMP_EXT = {".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload", ".aria2", ".ytdl", ".lnk"}
 COURSERA = re.compile(r"(coursera|^_?[0-9a-f]{32}_|_mp4_\d|_pdf_m)", re.I)
@@ -27,7 +28,9 @@ class Item:
     author: str = ""
     proposed: str = ""              # the new file name; equals the current one when nothing changes
     note: str = ""
+    guess: bool = False             # the program is not sure: the row starts without a tick
     gone: bool = False              # deleted or moved away
+    moved: bool = False             # gone from the top level, but still on the disk at .path
     cache: dict = field(default_factory=dict)
 
     @property
@@ -41,6 +44,12 @@ def excluded(name: str, patterns) -> bool:
         return True
     if re.search(r"_links_.*\.txt$", low):
         return True
+    return named(name, patterns)
+
+
+def named(name: str, patterns) -> bool:
+    """Does one of the person's own exclusions match?"""
+    low = name.lower()
     for pattern in patterns:
         pattern = pattern.strip().lower()
         if not pattern:
@@ -66,7 +75,7 @@ def author_folders(folder: Path, patterns) -> dict:
     """norm(name) -> name for every author that already has a folder at the top level."""
     known = {}
     for entry in os.scandir(folder):
-        if not entry.is_dir(follow_symlinks=False) or names.norm(entry.name) in SERVICE_DIRS \
+        if not entry.is_dir(follow_symlinks=False) or is_link(entry.path) or names.norm(entry.name) in SERVICE_DIRS \
                 or COURSERA.search(entry.name) or entry.name.startswith((".", "_", "$")):
             continue
         head = re.split(r"\s+[-—–]\s+|(?<=\w\w)\.\s+", entry.name)[0].strip()
@@ -99,28 +108,38 @@ def scan(folder: Path, patterns, processed: dict, progress=None):
     items, skipped = [], []
     entries = sorted(os.scandir(folder), key=lambda e: e.name.lower())
     for number, entry in enumerate(entries):
+        cancel.check()
         if progress:
             progress(tr("Читаю: {name}", name=entry.name), number, len(entries))
-        if not entry.is_file(follow_symlinks=False) or is_hidden(entry):
+        try:  # one file that vanishes or is locked must not stop the whole scan
+            if not entry.is_file(follow_symlinks=False) or is_hidden(entry):
+                continue
+            path = Path(entry.path)
+            if path.suffix.lower() in TEMP_EXT or excluded(entry.name, patterns):
+                skipped.append(entry.name)
+                continue
+            stat = entry.stat()
+            with open(path, "rb") as stream:
+                stream.read(1)
+        except OSError:
+            skipped.append(f"{entry.name}: {tr('не удалось прочитать файл')}")
             continue
-        path = Path(entry.path)
-        if path.suffix.lower() in TEMP_EXT or excluded(entry.name, patterns):
-            skipped.append(entry.name)
-            continue
-        stat = entry.stat()
         item = Item(path, stat.st_size, stat.st_mtime, stat.st_ctime, kind_of(path))
         item.new = processed.get(entry.name) != [stat.st_size, int(stat.st_mtime)]
         propose(item, known)
+        if named(item.author, patterns) or named(item.proposed, patterns):
+            skipped.append(entry.name)  # "never touch" also covers what the file would be called
+            continue
         items.append(item)
     return items, skipped, known
 
 
 def propose(item: Item, known: dict):
-    item.proposed, item.author, item.note = item.name, "", ""
+    item.proposed, item.author, item.note, item.guess = item.name, "", "", False
     if item.kind == "other":
         return
     if item.kind == "pdf":
-        author, title, note = meta.pdf_author_title(item.path, known)
+        author, title, note, item.guess = meta.pdf_author_title(item.path, known)
     else:
         author, title = names.split_author_title(item.path.stem, "video", known)
         note = tr("из имени файла") if author else ""
@@ -128,4 +147,6 @@ def propose(item: Item, known: dict):
         item.note = tr("автор не найден")
         return
     item.author, item.note = author, note
+    if names.doubtful(author, known):
+        item.note, item.guess = tr("автор из имени файла, проверьте"), True
     item.proposed = names.build_name(item.kind, author, title, item.path.suffix)

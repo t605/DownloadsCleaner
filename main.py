@@ -1,8 +1,39 @@
 """Очистка загрузок. Run: DownloadsCleaner.bat (from source) or DownloadsCleaner.exe."""
+import shutil
+import subprocess
 import sys
 import traceback
+from pathlib import Path
 
 from core import install, paths
+
+
+def report(text: str):
+    """The last resort, when our own window cannot open: a message box of the system."""
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, text, "Downloads Cleaner", 0x10)
+    elif shutil.which("zenity"):
+        subprocess.run(["zenity", "--error", "--no-wrap", "--no-markup", "--text", text], check=False)
+
+
+def watch_errors():
+    """A mistake inside a button must be seen, not vanish: the program has no console."""
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from core.i18n import tr
+    busy = []
+
+    def unexpected(kind, value, trace):
+        path = paths.log_error("".join(traceback.format_exception(kind, value, trace)))
+        if not busy:  # one box at a time
+            busy.append(True)
+            QMessageBox.warning(QApplication.activeWindow(), "Downloads Cleaner", tr(
+                "Непредвиденная ошибка: {text}. Подробности: {path}",
+                text=f"{kind.__name__}: {value}", path=str(path)))
+            busy.clear()
+
+    sys.excepthook = unexpected
 
 
 def run_gui() -> int:
@@ -22,6 +53,7 @@ def run_gui() -> int:
         app.setWindowIcon(QIcon(str(icon)))
     app.setDesktopFileName("downloadscleaner")
     theme.apply(app)
+    watch_errors()
     windows = []
 
     def open_window():
@@ -53,7 +85,9 @@ def run_setup(uninstall: bool) -> int:
     theme.apply(app)
     window = SetupWindow(uninstall)
     window.show()
-    return app.exec()
+    result = app.exec()
+    window.finish()
+    return result
 
 
 def main() -> int:
@@ -63,6 +97,13 @@ def main() -> int:
             selftest.run()
             return 0
         if sys.platform == "win32" and getattr(sys, "frozen", False):
+            if "--quiet" in sys.argv:  # no window: used by the automatic checks
+                if "--uninstall" in sys.argv:
+                    install.uninstall()
+                    return 0
+                if "--install" in sys.argv:
+                    install.install(Path(sys.executable))
+                    return 0
             if "--uninstall" in sys.argv:
                 return run_setup(True)
             if install.is_setup(sys.executable):  # DownloadsCleaner-Setup.exe installs itself
@@ -70,7 +111,10 @@ def main() -> int:
         return run_gui()
     except Exception:
         name = "selftest.txt" if "--selftest" in sys.argv else "log.txt"
-        (paths.data_dir() / name).write_text(traceback.format_exc(), encoding="utf-8")
+        path = paths.data_dir() / name
+        path.write_text(traceback.format_exc(), encoding="utf-8")
+        if "--selftest" not in sys.argv and "--quiet" not in sys.argv:
+            report(f"Downloads Cleaner could not start.\nDetails: {path}")
         return 1
 
 

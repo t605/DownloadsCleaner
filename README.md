@@ -1,24 +1,47 @@
 # Downloads Cleaner
 
-Puts a downloads folder in order: renames files to "Author. Title", finds duplicate videos and documents,
-sorts them into one folder per author, and copies to an external disk whatever is not on it yet.
-**Nothing changes until you press a Confirm button.**
+[![tests](https://github.com/t605/DownloadsCleaner/actions/workflows/tests.yml/badge.svg)](https://github.com/t605/DownloadsCleaner/actions/workflows/tests.yml)
 
-Windows and Linux Mint. Interface in English (default), Russian and Hebrew (right to left).
+A small desktop program that puts a full downloads folder in order. It renames files to **Author. Title**,
+finds duplicate videos and documents, sorts them into one folder per author, and copies to an external disk
+whatever is not on it yet.
 
-Built with Claude Code.
+**Nothing on disk changes until you press a Confirm button.** Nothing is ever overwritten, and deleting
+always means the Recycle Bin.
+
+Windows 10/11 and Linux Mint. Interface in **English** (default), **Russian** and **Hebrew** (right to left).
+Works offline and sends nothing anywhere. Built with Claude Code.
+
+![The Rename tab: the old name, the proposed name and a note for every file](docs/screenshots/rename.png)
+
+- [What it does](#what-it-does)
+- [Install](#install)
+- [How to use](#how-to-use)
+- [The rules it follows](#the-rules-it-follows)
+- [Languages](#languages)
+- [Tests](#tests)
+- [Run from source and build](#run-from-source-and-build)
+- [What it cannot do](#what-it-cannot-do)
+- [What is new in 1.2.0](#what-is-new-in-120)
+- [Licence](#licence)
 
 ## What it does
 
-- **Rename:** reads the author and title from the file name or from the PDF, and shows *Before → After*. You can edit any name.
-- **Copies:** finds exact copies, videos with the same picture and sound, and the same video in two qualities.
-  Only proven copies are offered for deletion, and they go to the Recycle Bin. Unclear cases are listed and left alone.
-- **By folders:** moves files and course folders into a folder per author.
-- **No author:** files without a known author can be moved into separate folders.
-- **Copy to OnKey disk:** copies what the disk (or any chosen folder) does not have yet. Nothing on the disk is overwritten.
-- **Summary and log:** what was done, what was skipped and why.
+| Tab | What you see | What the Confirm button does |
+| --- | --- | --- |
+| **Rename** | *Before → After* for every file whose name can be improved. Any new name can be typed over. | Renames the ticked files. |
+| **Copies** | Which file goes and which stays, and why. Unclear cases are listed separately. | Moves the ticked copies to the Recycle Bin. |
+| **By folders** | Which files and course folders go into which author folder. | Moves them. |
+| **No author** | Files with no known author. | Moves videos or PDFs into a separate folder. |
+| **Summary** | Counts, everything skipped with the reason, and the log. | |
+| **Copy to OnKey disk** | What the external disk (or any chosen folder) does not have yet. | Copies it and checks every copy. |
 
-It was made for folders of downloaded courses with Russian names. Author recognition is tuned for Russian and Latin names.
+![The Copies tab: what goes to the Recycle Bin, what stays and why](docs/screenshots/copies.png)
+
+![The By folders tab](docs/screenshots/folders.png)
+
+It was made for folders of downloaded courses, books and lessons. Author recognition is tuned for Russian
+and Latin names.
 
 ## Install
 
@@ -26,83 +49,177 @@ It was made for folders of downloaded courses with Russian names. Author recogni
 
 1. Download `DownloadsCleaner-Setup.exe` from the Releases page.
 2. Run it and press **Install**. No administrator rights and no Python are needed.
-   If Windows shows "Windows protected your PC", press **More info**, then **Run anyway**
-   (the program is not code-signed).
-3. To remove it: **Settings > Apps > Installed apps > Downloads Cleaner**.
+   The program is not code-signed, so Windows may show "Windows protected your PC": press **More info**,
+   then **Run anyway**.
+3. To remove it: **Settings > Apps > Installed apps > Downloads Cleaner**. Your settings and logs stay.
 
 Without installing: unzip `DownloadsCleaner.zip` and run `DownloadsCleaner.exe`.
 
-### Linux Mint
+### Linux Mint (21 or newer) and Ubuntu
 
-Unpack `DownloadsCleaner-Linux.tar.gz`, then either install the package or run it in place
-(the first start downloads the libraries, so internet is needed):
+Unpack `DownloadsCleaner-Linux.tar.gz`, then install the package or run it in place. The first start
+downloads the libraries, so it needs internet. Python 3.10 or newer is required.
 
 ```bash
 sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the menu
 bash run.sh                                     # or run without installing
 ```
 
-The Linux build of version 1.1.0 has not been tried on a Linux computer yet (version 1.0.1 was checked on Ubuntu 24.04).
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.2.0 has not been tried by
+hand on a Linux computer yet.
 
 ## How to use
 
-1. Check the **Folder** field (on Windows it starts at `D:\Downloads`; on Linux at your Downloads folder).
-   Use **Choose folder…** for another one.
-2. Press **Scan**. Scanning changes nothing.
-3. **Copies** tab: check what is deleted and what stays, untick what you want to keep, press **Confirm deleting**.
-   If Windows asks to delete a file *permanently*, answer **No**.
-4. **Rename** tab: double-click a cell in the **After** column to correct a name. Write `Author. Title` for a video
-   or `Author - Title` for a PDF. Press **Confirm renaming**.
-5. **By folders** tab: check the folders and press **Confirm sorting**.
-6. **No author** tab: **Videos → "Под вопросом"** or **PDF → "Книги для сортировки"**. These two folder names are
-   Russian in every language, so that a second set of folders is never created.
-7. **Summary** tab: the counts and the reasons for anything skipped. **Open the log** shows every action.
+1. Check the **Folder** field. On Windows it starts at `D:\Downloads`, on Linux at your Downloads folder.
+   **Choose folder…** picks another one.
+2. Press **Scan** (or Enter, or F5). Scanning changes nothing. **Stop** interrupts long work.
+3. **Copies** first: check what goes and what stays, untick what you want to keep, press
+   **Confirm deletion**. If Windows asks to delete a file *permanently*, answer **No**.
+4. **Rename**: double-click a cell in the **After** column to correct a name. Write `Author. Title` for a
+   video or `Author - Title` for a PDF. Press **Confirm renaming**.
+5. **By folders**: check the folders, press **Confirm sorting**. A file that is still waiting for its new
+   name is not ticked: rename it first.
+6. **No author**: **Videos → "Под вопросом"** or **PDF → "Книги для сортировки"**. These two folder names
+   are Russian in every language, so that a second set of folders is never created.
+7. **Summary**: what was done and what was skipped. **Open the log** shows every action.
+
+A row without a tick is one the program is not sure about: read the note next to it, then tick it yourself
+if it is right. In a table, the arrow keys move and Space ticks.
 
 ### Copy to an OnKey disk
 
-Connect the disk, press **Copy to OnKey disk** at the top, choose the source folder and the disk,
-press **Scan**, then **Confirm copying**. Subfolders are copied too. The source is not changed.
+Connect the disk, press **Copy to OnKey disk**, choose the source folder and the disk, press **Scan**,
+then **Confirm copying**. Subfolders are copied too and the source is never changed.
 
-### Settings
+- A file with the same name, size and date is already there. If only the date differs, the contents are compared.
+- The same content under another name is not copied again.
+- A different file with the same name stays as it is and is reported.
+- On a FAT32 disk, files over 4 GB are reported instead of copied.
+- Each copy is read back and compared with the original. An interrupted copy leaves no half file.
 
-- **Never touch:** files and folders the program skips (part of a name, or a mask like `*.zip`).
-- **Do not sort into folders:** files that stay where they are.
+## The rules it follows
 
-Always skipped: Coursera files, `.exe` files, `desktop.ini` and unfinished downloads.
+### Where the author and title come from
 
-### Language
+1. The file name: `Author. Title`, `Author - Title`, `Title - Name Surname` or `Title (Name Surname)`.
+   In a video name, a person's name before the first `. ` is the author.
+2. For a PDF, then its Author field and its first pages.
+3. The name of an author folder that already exists, found anywhere in the file name.
 
-Pick it in the list at the top of the window or in the setup window. It is remembered.
-Changing it clears the tables, so press **Scan** again. The messages of the Linux launcher follow the system language.
+Guesses (an author read from the text of a PDF, or a single word that may be an adjective) are marked
+**check** and are not ticked.
 
-## What it cannot do
+### When a file counts as a copy
 
-It does not listen to speech or look at video frames. For a video named with random letters and digits, or
-transliterated, the author is usually "not found": type the name yourself. Copies are searched only at the top level
-of the folder, not inside the author folders.
+| Case | Condition | What is kept |
+| --- | --- | --- |
+| Exact copy | Same size and same MD5. Compared once more just before deleting. | The clearest, oldest name. |
+| Same recording | Identical video and sound data, only the labels differ. With different subtitles or attachments both are kept. | The clearest, oldest name. |
+| Two qualities | Same title once quality and copy marks are removed, same length (within half a second), different resolution, the file that stays has sound, no fewer sound tracks, and is not cut off or holed. | **The smaller file**; the bigger one goes to the Recycle Bin. |
+
+Anything else is listed as unclear and left alone. Copies are searched at the top level of the folder.
+
+### Sorting into folders
+
+- One folder per surname. An existing author folder is used.
+- Two people with the same surname and different first names get separate folders.
+- Course folders (`Surname - Course name`) are moved only when the same author has two or more of them.
+- A link or junction to another place is never used as a target.
+
+### What is never touched
+
+Subfolders' contents (in the normal mode), hidden and system files, Coursera files, `.exe` files,
+shortcuts, `desktop.ini`, `~$` files, `*_links_*.txt` and unfinished downloads.
+
+In **Settings** you can add your own:
+
+- **Never touch**: part of a name, or a mask like `*.zip`. Such files are not renamed, moved or deleted,
+  and neither is a file whose new name or author would match.
+- **Do not sort into folders**: these stay where they are. They can still be renamed, and copies of them
+  are still offered for deletion.
+
+## Languages
+
+Pick English, Russian or Hebrew in the list at the top of the window or in the setup window. The choice is
+remembered. Changing it clears the tables, so press **Scan** again. The messages of the Linux launcher
+follow the system language.
+
+![The program in Hebrew, right to left](docs/screenshots/hebrew.png)
 
 ## Where it keeps its data
 
-Settings, the date of the last run and the logs: `%LOCALAPPDATA%\DownloadsCleaner`
-(Linux: `~/.local/share/DownloadsCleaner`). Nothing is sent anywhere.
+Settings, the date of the last run and the logs are in `%LOCALAPPDATA%\DownloadsCleaner`
+(Linux: `~/.local/share/DownloadsCleaner`). A damaged settings file is kept as `settings.json.bad` and
+the program tells you.
 
-## Run from source, test, build
+## Tests
 
-On Windows, `DownloadsCleaner.bat` finds Python, installs the libraries and starts the program.
-On Linux, `bash linux/run.sh`. By hand:
+All tests use small made-up files in temporary folders. They never touch your files or the real Recycle Bin.
+GitHub Actions runs them for every pull request.
+
+| ID | What is checked | Where |
+| --- | --- | --- |
+| A-01 | Names, authors, duplicates, sorting, disk copy, install logic | Windows, Linux |
+| A-02 | A scan shows *before → after*, also for hundreds of files | Windows, Linux |
+| A-03 | Nothing changes without a Confirm button | Windows, Linux |
+| A-04 | Renaming, typed names, no overwriting | Windows, Linux |
+| A-05 | Duplicates: look-alike titles, cut-off files, changed files, unticked rows | Windows, Linux |
+| A-06 | Sorting, exclusions, same surnames, links to other folders | Windows, Linux |
+| A-07 | Disk copy: source untouched, conflicts, Stop, unplugged disk | Windows, Linux |
+| A-08 | "Only new since the last run" | Windows, Linux |
+| A-09 | Three languages, English by default, the choice is saved | Windows, Linux |
+| A-10 | Hebrew is right to left | Windows, Linux |
+| A-11 | Every text exists in all three languages | Windows, Linux |
+| A-12 | Empty folder, broken files, damaged settings, full disk | Windows, Linux |
+| A-13 | No e-mail addresses, user folders, keys or personal files in the repository | Windows, Linux |
+| A-14 | The `.exe` builds and passes its own check | Windows |
+| A-15 | The Setup file installs, starts and removes itself | Windows |
+| A-16 | The Linux package installs with `apt`, starts and is removed | Linux |
+
+## Run from source and build
+
+On Windows, `DownloadsCleaner.bat` finds Python, installs the libraries into a private environment and
+starts the program. On Linux, `bash linux/run.sh`. By hand:
 
 ```bash
 pip install -r requirements.txt
 python main.py
-python -m unittest discover -s tests -t .       # tests, on made-up files only
-python tools/make_test_folder.py <empty folder>   # a folder to try the program on
+python -m unittest discover -s tests -t .       # all tests
+python tools/make_test_folder.py <empty folder>   # a made-up folder to try the program on
 ```
 
-The tests cover names and authors, duplicates, sorting, copying, the window in the English default,
-a rename in the Hebrew window, and that every text has all three translations.
 A built program checks itself with `DownloadsCleaner.exe --selftest` (exit code 0).
+`--install --quiet` and `--uninstall --quiet` install and remove it without windows.
 `build.bat` runs the tests and builds the Windows files and the Linux package.
+
+```text
+core/     names, metadata, duplicates, sorting, copying, settings, translations
+ui/       the windows and the Dark SaaS Glass look
+tests/    the automatic tests
+tools/    icon, Linux package, test folder
+linux/    the launcher for Linux
+```
+
+## What it cannot do
+
+It does not listen to speech or look at video frames. For a video named with random letters and digits, or
+transliterated, the author is usually not found: type the name yourself.
+
+## What is new in 1.2.0
+
+- Safer duplicate search: titles must match exactly, a cut-off file is never the one that stays, exact
+  copies and both files of a pair are checked again before deleting.
+- A **Stop** button, progress by size while copying, and clear messages when something fails.
+- Damaged settings are kept and reported instead of silently replaced by empty ones.
+- Separate folders for different people with the same surname.
+- Keyboard use, focus outlines, and fixes to the Hebrew and English texts.
+- Automatic tests on Windows and Linux.
 
 ## Licence
 
-[MIT](LICENSE). The libraries it uses keep their own licences: [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+The source code is under the [MIT licence](LICENSE).
+
+The Windows files also contain Qt, FFmpeg with x264 and x265, and other libraries. Because of the GPL parts,
+each Windows file as a whole is distributed under the
+[GNU GPL version 3](licenses/GPL-3.0.txt). The libraries, their licences and where to get their source code
+are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

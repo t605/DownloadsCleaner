@@ -109,6 +109,8 @@ class Folder(unittest.TestCase):
         self.assertTrue((self.downloads / "Маматов" / "Маматов - Курс массажа" / "урок 1.mp4").exists())
 
     def test_new_since_last_run(self):
+        for item in self.items:
+            item.proposed = item.name  # nothing is waiting for a new name
         state.remember(self.downloads, self.items)
         samples.pdf(self.downloads / "Новая.pdf")
         last, processed = state.last_run(self.downloads)
