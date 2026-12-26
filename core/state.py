@@ -1,0 +1,65 @@
+"""Settings and the memory of the last run."""
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from .paths import data_dir
+
+def default_folder() -> str:
+    if sys.platform == "win32":
+        return r"D:\Downloads"
+    try:  # on Linux Mint the folder may be called "Загрузки"
+        found = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        found = ""
+    return found or str(Path.home() / "Downloads")
+
+
+DEFAULTS = {"folder": default_folder(), "disk": "", "exclusions": [], "keep_in_root": []}
+
+
+def _read(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _write(path: Path, data: dict):
+    temporary = path.with_suffix(".new")
+    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def load_settings() -> dict:
+    return {**DEFAULTS, **_read(data_dir() / "settings.json")}
+
+
+def save_settings(settings: dict):
+    _write(data_dir() / "settings.json", settings)
+
+
+def _key(folder) -> str:
+    return os.path.normcase(os.path.abspath(str(folder)))
+
+
+def last_run(folder):
+    """(date text or '', processed files of this folder)."""
+    entry = _read(data_dir() / "state.json").get(_key(folder), {})
+    return entry.get("last_run", ""), entry.get("processed", {})
+
+
+def remember(folder, items):
+    """Called after a confirmed action: what is in the folder now counts as seen."""
+    path = data_dir() / "state.json"
+    state = _read(path)
+    processed = state.get(_key(folder), {}).get("processed", {})
+    for item in items:
+        if not item.gone:
+            processed[item.name] = [item.size, int(item.mtime)]
+    processed = {name: value for name, value in processed.items() if (Path(folder) / name).exists()}
+    state[_key(folder)] = {"last_run": datetime.now().strftime("%d.%m.%Y %H:%M"), "processed": processed}
+    _write(path, state)

@@ -1,0 +1,8 @@
+DownloadsCleaner uses these libraries. Each keeps its own licence.
+
+PySide6 (Qt for Python)   LGPL-3.0       https://doc.qt.io/qtforpython/
+PyAV                      BSD-3-Clause   https://github.com/PyAV-Org/PyAV
+  its binary packages contain FFmpeg libraries, including GPL parts (x264, x265)
+pypdf                     BSD-3-Clause   https://github.com/py-pdf/pypdf
+Send2Trash (Linux only)   BSD-3-Clause   https://github.com/arsenetar/send2trash
+Python (inside the Windows files)  PSF   https://www.python.org/

@@ -1,0 +1,69 @@
+"""The only place that changes files. Nothing is ever overwritten."""
+import os
+from pathlib import Path
+
+from .recycle import to_recycle_bin
+
+
+def taken(source: Path, destination: Path) -> bool:
+    if not os.path.lexists(destination):
+        return False
+    try:  # a change of letter case only is the same file
+        return not os.path.samefile(source, destination) or source.parent != destination.parent
+    except OSError:
+        return True
+
+
+def rename(item, new_name: str, journal) -> bool:
+    source, destination = item.path, item.path.with_name(new_name)
+    if Path(new_name).name != new_name or new_name in ("", ".", ".."):
+        journal.write("переименование", source.name, new_name, False, "недопустимое имя")
+        return False
+    try:
+        if taken(source, destination):
+            journal.write("переименование", source.name, new_name, False, "имя уже занято")
+            return False
+        os.rename(source, destination)
+    except OSError as error:
+        journal.write("переименование", source.name, new_name, False, str(error))
+        return False
+    item.path, item.proposed = destination, destination.name
+    journal.write("переименование", source.name, new_name)
+    return True
+
+
+def remove(removal, journal, trash=to_recycle_bin) -> bool:
+    item, keep = removal.remove, removal.keep
+    try:
+        for check in (item, keep):  # nothing may have changed since the table was shown
+            if check.gone or check.path.stat().st_size != check.size:
+                journal.write("удаление копии", item.name, "", False, "файлы изменились после сканирования")
+                return False
+        trash(item.path)
+    except OSError as error:
+        journal.write("удаление копии", item.name, "", False, str(error))
+        return False
+    item.gone = True
+    journal.write("удаление копии", item.name, "Корзина", True, f"{removal.reason}; остаётся: {keep.name}")
+    return True
+
+
+def move(planned, root: Path, journal) -> bool:
+    source = planned.item.path if planned.item else planned.source
+    what = "перемещение" if planned.item else "перемещение папки курса"
+    folder = Path(root) / planned.folder
+    destination = folder / source.name
+    shown = f"{planned.folder}{os.sep}{source.name}"
+    try:
+        folder.mkdir(exist_ok=True)
+        if os.path.lexists(destination):
+            journal.write(what, source.name, shown, False, "в папке уже есть такое имя")
+            return False
+        os.rename(source, destination)
+    except OSError as error:
+        journal.write(what, source.name, shown, False, str(error))
+        return False
+    if planned.item:
+        planned.item.gone = True
+    journal.write(what, source.name, shown)
+    return True
