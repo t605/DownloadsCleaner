@@ -10,11 +10,10 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from core import i18n  # noqa: E402
+from tests.base import application, dispose  # noqa: E402
 from tools.make_test_folder import make  # noqa: E402
-from ui import theme  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
 
 
@@ -25,8 +24,7 @@ class Window(unittest.TestCase):
         os.environ["DOWNLOADS_CLEANER_DATA"] = str(self.root / "data")
         make(self.root)
         self.downloads = self.root / "Downloads"
-        self.app = QApplication.instance() or QApplication([])
-        theme.apply(self.app)
+        self.app = application()
         self.deleted = []
 
         def trash(path):
@@ -37,7 +35,7 @@ class Window(unittest.TestCase):
         self.window.folder_edit.setText(str(self.downloads))
 
     def tearDown(self):
-        self.window.close()
+        dispose(self.window)
         os.environ.pop("DOWNLOADS_CLEANER_DATA")
         i18n.set_language("ru")
         self.temp.cleanup()
@@ -124,7 +122,7 @@ class Window(unittest.TestCase):
         self.app.processEvents()
         window.do_rename()
         self.assertIn("Рид. Растяжка.mp4", self.files())
-        window.close()
+        dispose(window)
         self.window.choose_language("en")
 
 
