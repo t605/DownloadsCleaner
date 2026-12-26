@@ -9,11 +9,20 @@ APP="$DATA/DownloadsCleaner"
 VENV="$APP/venv"
 STAMP="$APP/installed-requirements.txt"
 
+# the launcher speaks the language of the system: English, Russian or Hebrew
+say() {
+    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+        ru*) printf '%s' "$2" ;;
+        he*|iw*) printf '%s' "$3" ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
 fail() {
     echo
-    echo "ОШИБКА: $*"
+    echo "$(say ERROR ОШИБКА שגיאה): $*"
     command -v zenity >/dev/null 2>&1 && zenity --error --no-wrap --text="$*" 2>/dev/null
-    [ -t 0 ] && read -r -p "Нажмите Enter, чтобы закрыть..." _
+    [ -t 0 ] && read -r -p "$(say "Press Enter to close..." "Нажмите Enter, чтобы закрыть..." "לחצו Enter לסגירה...")" _
     exit 1
 }
 
@@ -34,16 +43,16 @@ for pair in libxcb-cursor.so.0:libxcb-cursor0 libxcb-icccm.so.4:libxcb-icccm4 \
 done
 
 if [ ${#need[@]} -gt 0 ]; then
-    [ -t 0 ] || fail "Первый запуск: откройте терминал в папке программы и выполните:  bash run.sh"
-    echo "Не хватает частей системы: ${need[*]}"
-    echo "Они ставятся один раз, с вашим паролем."
-    sudo apt-get install -y "${need[@]}" || fail "Не удалось установить: ${need[*]}"
+    [ -t 0 ] || fail "$(say "First start: open a terminal in the program folder and run:  bash run.sh" "Первый запуск: откройте терминал в папке программы и выполните:  bash run.sh" "הפעלה ראשונה: פתחו מסוף בתיקיית התוכנה והריצו:  bash run.sh")"
+    echo "$(say "Missing system parts" "Не хватает частей системы" "חסרים רכיבי מערכת"): ${need[*]}"
+    say "They are installed once, with your password." "Они ставятся один раз, с вашим паролем." "הם מותקנים פעם אחת, עם הסיסמה שלכם."; echo
+    sudo apt-get install -y "${need[@]}" || fail "$(say "Could not install" "Не удалось установить" "ההתקנה נכשלה"): ${need[*]}"
 fi
 
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1 ||
-    fail "Нужен Python 3.10 или новее (Linux Mint 21 или новее)."
+    fail "$(say "Python 3.10 or newer is needed (Linux Mint 21 or newer)." "Нужен Python 3.10 или новее (Linux Mint 21 или новее)." "נדרש Python 3.10 ומעלה (Linux Mint 21 ומעלה).")"
 
-mkdir -p "$APP" || fail "Не могу создать папку $APP"
+mkdir -p "$APP" || fail "$(say "Cannot create the folder" "Не могу создать папку" "אי אפשר ליצור את התיקייה") $APP"
 
 prepare() {
     python3 -m venv --clear "$VENV" &&
@@ -53,15 +62,16 @@ prepare() {
 
 if ! cmp -s "$HERE/requirements.txt" "$STAMP" || ! "$VENV/bin/python" -c 'import PySide6.QtWidgets, av, pypdf, send2trash' >/dev/null 2>&1; then
     rm -f "$STAMP"
-    echo "Первый запуск: готовлю программу (нужен интернет, несколько минут)..."
+    say "First start: preparing the program (needs internet, a few minutes)..." "Первый запуск: готовлю программу (нужен интернет, несколько минут)..." "הפעלה ראשונה: מכין את התוכנה (דרוש אינטרנט, כמה דקות)..."; echo
     if [ ! -t 0 ] && command -v zenity >/dev/null 2>&1; then
         # started from the menu: show that something is happening
         prepare 2>&1 | zenity --progress --pulsate --auto-close --no-cancel \
-            --title="Очистка загрузок" --text="Первый запуск: скачиваю библиотеки..." 2>/dev/null
+            --title="$(say "Downloads Cleaner" "Очистка загрузок" "ניקוי הורדות")" \
+            --text="$(say "First start: downloading libraries..." "Первый запуск: скачиваю библиотеки..." "הפעלה ראשונה: מוריד ספריות...")" 2>/dev/null
     else
         prepare
     fi
-    [ -f "$STAMP" ] || fail "Не удалось подготовить программу. Проверьте интернет и запустите снова."
+    [ -f "$STAMP" ] || fail "$(say "Could not prepare the program. Check the internet and start again." "Не удалось подготовить программу. Проверьте интернет и запустите снова." "לא הצלחנו להכין את התוכנה. בדקו את האינטרנט והפעילו שוב.")"
 fi
 
 exec "$VENV/bin/python" -B "$HERE/main.py" "$@"

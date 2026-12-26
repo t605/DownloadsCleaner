@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .i18n import tr
 from . import meta, names
 
 TEMP_EXT = {".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload", ".aria2", ".ytdl", ".lnk"}
@@ -99,7 +100,7 @@ def scan(folder: Path, patterns, processed: dict, progress=None):
     entries = sorted(os.scandir(folder), key=lambda e: e.name.lower())
     for number, entry in enumerate(entries):
         if progress:
-            progress(f"Читаю: {entry.name}", number, len(entries))
+            progress(tr("Читаю: {name}", name=entry.name), number, len(entries))
         if not entry.is_file(follow_symlinks=False) or is_hidden(entry):
             continue
         path = Path(entry.path)
@@ -122,9 +123,9 @@ def propose(item: Item, known: dict):
         author, title, note = meta.pdf_author_title(item.path, known)
     else:
         author, title = names.split_author_title(item.path.stem, "video", known)
-        note = "из имени файла" if author else ""
+        note = tr("из имени файла") if author else ""
     if not author:
-        item.note = "автор не найден"
+        item.note = tr("автор не найден")
         return
     item.author, item.note = author, note
     item.proposed = names.build_name(item.kind, author, title, item.path.suffix)

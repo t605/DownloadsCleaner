@@ -4,6 +4,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem
 
 from . import theme
+from .language import shown
 
 
 class CheckTable(QTableWidget):
@@ -45,7 +46,7 @@ class CheckTable(QTableWidget):
                 box.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
                 self.setItem(line, 0, box)
             for index, text in enumerate(cells):
-                cell = QTableWidgetItem(text)
+                cell = QTableWidgetItem(shown(text))
                 flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
                 if index == self.editable:
                     flags |= Qt.ItemFlag.ItemIsEditable

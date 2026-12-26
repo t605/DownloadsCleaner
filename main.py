@@ -6,6 +6,7 @@ from core import install, paths
 
 
 def run_gui() -> int:
+    from PySide6.QtCore import Qt
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
@@ -21,8 +22,22 @@ def run_gui() -> int:
         app.setWindowIcon(QIcon(str(icon)))
     app.setDesktopFileName("downloadscleaner")
     theme.apply(app)
-    window = MainWindow()
-    window.show()
+    windows = []
+
+    def open_window():
+        window = MainWindow()
+        if windows:  # the language was changed: same place, new texts
+            old = windows.pop()
+            window.setGeometry(old.geometry())
+            window.show()
+            old.close()
+            old.deleteLater()
+        else:
+            window.show()
+        windows.append(window)
+        window.language_changed.connect(open_window, Qt.ConnectionType.QueuedConnection)
+
+    open_window()
     return app.exec()
 
 

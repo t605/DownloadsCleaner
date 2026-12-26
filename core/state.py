@@ -6,6 +6,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from . import i18n
 from .paths import data_dir
 
 def default_folder() -> str:
@@ -18,7 +19,7 @@ def default_folder() -> str:
     return found or str(Path.home() / "Downloads")
 
 
-DEFAULTS = {"folder": default_folder(), "disk": "", "exclusions": [], "keep_in_root": []}
+DEFAULTS = {"folder": default_folder(), "disk": "", "exclusions": [], "keep_in_root": [], "language": i18n.DEFAULT}
 
 
 def _read(path: Path) -> dict:

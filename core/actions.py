@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 
+from .i18n import tr
 from .recycle import to_recycle_bin
 
 
@@ -17,11 +18,11 @@ def taken(source: Path, destination: Path) -> bool:
 def rename(item, new_name: str, journal) -> bool:
     source, destination = item.path, item.path.with_name(new_name)
     if Path(new_name).name != new_name or new_name in ("", ".", ".."):
-        journal.write("переименование", source.name, new_name, False, "недопустимое имя")
+        journal.write("переименование", source.name, new_name, False, tr("недопустимое имя"))
         return False
     try:
         if taken(source, destination):
-            journal.write("переименование", source.name, new_name, False, "имя уже занято")
+            journal.write("переименование", source.name, new_name, False, tr("имя уже занято"))
             return False
         os.rename(source, destination)
     except OSError as error:
@@ -37,14 +38,14 @@ def remove(removal, journal, trash=to_recycle_bin) -> bool:
     try:
         for check in (item, keep):  # nothing may have changed since the table was shown
             if check.gone or check.path.stat().st_size != check.size:
-                journal.write("удаление копии", item.name, "", False, "файлы изменились после сканирования")
+                journal.write("удаление копии", item.name, "", False, tr("файлы изменились после сканирования"))
                 return False
         trash(item.path)
     except OSError as error:
         journal.write("удаление копии", item.name, "", False, str(error))
         return False
     item.gone = True
-    journal.write("удаление копии", item.name, "Корзина", True, f"{removal.reason}; остаётся: {keep.name}")
+    journal.write("удаление копии", item.name, tr("Корзина"), True, tr("{reason}; остаётся: {name}", reason=removal.reason, name=keep.name))
     return True
 
 
@@ -57,7 +58,7 @@ def move(planned, root: Path, journal) -> bool:
     try:
         folder.mkdir(exist_ok=True)
         if os.path.lexists(destination):
-            journal.write(what, source.name, shown, False, "в папке уже есть такое имя")
+            journal.write(what, source.name, shown, False, tr("в папке уже есть такое имя"))
             return False
         os.rename(source, destination)
     except OSError as error:

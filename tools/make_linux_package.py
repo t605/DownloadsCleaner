@@ -81,7 +81,8 @@ def deb(files: dict) -> bytes:
     size, icon = png_from_ico(files["assets/app.ico"][0])
     data[f"./usr/share/icons/hicolor/{size}x{size}/apps/downloadscleaner.png"] = (icon, 0o644)
     data["./usr/share/applications/downloadscleaner.desktop"] = ((
-        "[Desktop Entry]\nType=Application\nName=DownloadsCleaner\nName[ru]=Очистка загрузок\nExec=downloadscleaner\n"
+        "[Desktop Entry]\nType=Application\nName=Downloads Cleaner\nName[ru]=Очистка загрузок\n"
+        "Name[he]=ניקוי הורדות\nExec=downloadscleaner\n"
         "Icon=downloadscleaner\nTerminal=false\nCategories=Utility;\nStartupWMClass=downloadscleaner\n"
     ).encode("utf-8"), 0o644)
     control = (f"Package: downloadscleaner\nVersion: {VERSION}\nSection: utils\nPriority: optional\n"

@@ -3,6 +3,7 @@ import difflib
 import re
 from dataclasses import dataclass
 
+from .i18n import tr
 from . import meta, names
 
 
@@ -70,20 +71,20 @@ def find(items, progress=None):
     # 1. byte for byte (md5 only for files of equal size)
     for number, group in enumerate(_groups(live, lambda i: i.size)):
         if progress:
-            progress(f"Сравниваю: {group[0].name}", number, len(live))
+            progress(tr("Сравниваю: {name}", name=group[0].name), number, len(live))
         for same in _groups(group, lambda i: _cached(i, "md5", meta.md5)):
-            add(same, "полная копия (md5)")
+            add(same, tr("полная копия (md5)"))
 
     videos = [i for i in live if i.kind == "video" and id(i) not in removed]
     for number, item in enumerate(videos):
         if progress:
-            progress(f"Проверяю видео: {item.name}", number, len(videos))
+            progress(tr("Проверяю видео: {name}", name=item.name), number, len(videos))
         _cached(item, "video", meta.video_info)
 
     # 2. identical picture and sound
     for group in _groups(videos, lambda i: round(i.cache["video"]["duration"]) if i.cache["video"]["duration"] else 0):
         for same in _groups(group, lambda i: _cached(i, "streams", meta.stream_hash)):
-            add(same, "те же видео и звук")
+            add(same, tr("те же видео и звук"))
 
     # 3. one video in two qualities
     videos = sorted((i for i in videos if id(i) not in removed and i.cache["video"]["duration"]),
@@ -100,19 +101,19 @@ def find(items, progress=None):
             if not similar:
                 # equal length alone proves nothing; report it only for clearly different qualities
                 if pixels_a != pixels_b and abs(va["duration"] - vb["duration"]) <= 0.3:
-                    unclear.append((a, b, "одна длительность, но разные названия"))
+                    unclear.append((a, b, tr("одна длительность, но разные названия")))
                 continue
             if pixels_a == pixels_b:
-                unclear.append((a, b, "похожи, но разрешение одинаковое, а файлы разные"))
+                unclear.append((a, b, tr("похожи, но разрешение одинаковое, а файлы разные")))
                 continue
             big, small = (a, b) if a.size > b.size else (b, a)
             vbig, vsmall = big.cache["video"], small.cache["video"]
             if a.size == b.size or vbig["width"] * vbig["height"] < vsmall["width"] * vsmall["height"]:
-                unclear.append((a, b, "большее разрешение при меньшем размере"))
+                unclear.append((a, b, tr("большее разрешение при меньшем размере")))
             elif not vsmall["audio"]:
-                unclear.append((a, b, "у меньшего файла нет звука"))
+                unclear.append((a, b, tr("у меньшего файла нет звука")))
             else:
-                removals.append(Removal(big, small, f"то же видео: остаётся {vsmall['height']}p, "
-                                                    f"удаляется {vbig['height']}p"))
+                removals.append(Removal(big, small, tr("то же видео: остаётся {keep}p, удаляется {remove}p",
+                                                  keep=vsmall["height"], remove=vbig["height"])))
                 removed.add(id(big))
     return removals, unclear

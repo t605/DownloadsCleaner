@@ -47,6 +47,8 @@ QScrollBar:vertical {{ background: transparent; width: 10px; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; }}
 QScrollBar::handle {{ background: {EDGE}; border-radius: 5px; min-height: 40px; min-width: 40px; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ background: none; height: 0; width: 0; }}
+QComboBox {{ background: {CONTROL}; border: 1px solid {EDGE}; border-radius: 16px; padding: 8px 14px; min-height: 20px; }}
+QComboBox QAbstractItemView {{ background: {DIALOG}; border: 1px solid {EDGE}; selection-background-color: #6d4fd6; }}
 QProgressBar {{ background: {CONTROL}; border: none; border-radius: 3px; max-height: 6px; }}
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 3px; }}
 QToolTip {{ background: {DIALOG}; color: {TEXT}; border: 1px solid {EDGE}; }}

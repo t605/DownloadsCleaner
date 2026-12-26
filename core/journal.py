@@ -2,6 +2,7 @@
 from datetime import datetime
 from pathlib import Path
 
+from .i18n import tr
 from .paths import data_dir
 
 
@@ -14,8 +15,8 @@ class Journal:
 
     def write(self, action: str, was: str, now: str = "", ok: bool = True, reason: str = ""):
         self.results.append((action, was, now, ok, reason))
-        line = " | ".join([f"{datetime.now():%d.%m.%Y %H:%M:%S}", action, was, now,
-                           "сделано" if ok else "пропущено", reason])
+        line = " | ".join([f"{datetime.now():%d.%m.%Y %H:%M:%S}", tr(action), was, now,
+                           tr("сделано") if ok else tr("пропущено"), reason])
         with open(self.path, "a", encoding="utf-8-sig" if not self.path.exists() else "utf-8") as stream:
             stream.write(line + "\n")
 

@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .i18n import tr
 from .version import VERSION
 
 NAME = "DownloadsCleaner"
@@ -51,7 +52,7 @@ def powershell(script: str, exe: Path):
 def register(exe: Path):
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
-        for name, value in (("DisplayName", "Очистка загрузок"), ("DisplayVersion", VERSION),
+        for name, value in (("DisplayName", tr("Очистка загрузок")), ("DisplayVersion", VERSION),
                             ("DisplayIcon", str(exe)), ("InstallLocation", str(exe.parent)),
                             ("Publisher", "Michael"), ("UninstallString", f'"{exe}" --uninstall')):
             winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)

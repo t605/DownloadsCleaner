@@ -4,6 +4,7 @@ import logging
 import re
 from pathlib import Path
 
+from .i18n import tr
 from . import names
 
 logging.getLogger("pypdf").setLevel(logging.CRITICAL)
@@ -48,12 +49,12 @@ def pdf_author_title(path: Path, known: dict):
     stem = names.clean_stem(path.stem)
     author, title = names.split_author_title(path.stem, "pdf", known)
     if author:
-        return author, title, "из имени файла"
+        return author, title, tr("из имени файла")
     info = pdf_info(path)
     note = ""
     meta_author = info["author"].split(";")[0].split(",")[0].strip()
     if meta_author and not GARBAGE.search(meta_author) and names.looks_like_person(meta_author, known, from_field=True):
-        author, note = meta_author, "автор из полей PDF"
+        author, note = meta_author, tr("автор из полей PDF")
     if not author:
         lines = [" ".join(line.split()) for line in info["text"].splitlines() if line.strip()]
         for line in lines[:60]:
@@ -69,7 +70,7 @@ def pdf_author_title(path: Path, known: dict):
         if not author:
             author = names.find_known(info["text"][:1500], known)
         if author:
-            note = "автор из текста PDF, проверьте"
+            note = tr("автор из текста PDF, проверьте")
     if not author:
         return "", stem, ""
     meta_title = info["title"]
@@ -80,7 +81,7 @@ def pdf_author_title(path: Path, known: dict):
         for line in info["text"].splitlines():
             line = " ".join(line.split())
             if 10 <= len(line) <= 120 and names.norm(author) not in names.norm(line):
-                return author, line, note + "; название из текста, проверьте"
+                return author, line, note + tr("; название из текста, проверьте")
         return author, stem, note
     title = re.sub(rf"(?i)(?<!\w){re.escape(author)}(?!\w)", "", stem).strip(" .-,()") or stem
     return author, title, note

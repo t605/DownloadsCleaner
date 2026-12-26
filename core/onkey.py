@@ -7,6 +7,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from .i18n import tr
 from . import meta
 from .scan import TEMP_EXT, excluded, is_hidden
 
@@ -65,12 +66,12 @@ def filesystem(path: Path) -> str:
 
 def check_folders(source: Path, disk: Path) -> str:
     if not source.is_dir():
-        return "Папка-источник не найдена."
+        return tr("Папка-источник не найдена.")
     if not disk.is_dir():
-        return "Диск не найден. Подключите его и выберите заново."
+        return tr("Диск не найден. Подключите его и выберите заново.")
     a, b = source.resolve(), disk.resolve()
     if a == b or a in b.parents or b in a.parents:
-        return "Папка-источник и диск не должны лежать друг в друге."
+        return tr("Папка-источник и диск не должны лежать друг в друге.")
     return ""
 
 
@@ -92,13 +93,13 @@ def compare(source: Path, disk: Path, patterns, fs=None, progress=None):
     files = list(walk(source, patterns))
     for number, (relative, size) in enumerate(files):
         if progress:
-            progress(f"Сравниваю: {relative}", number, len(files))
+            progress(tr("Сравниваю: {name}", name=relative), number, len(files))
         existing = lower.get(relative.lower())
         if existing is not None:
             if on_disk[existing] == size:
                 tasks.append(CopyTask(relative, size, "present"))
             else:
-                tasks.append(CopyTask(relative, size, "conflict", "на диске другой файл с этим именем"))
+                tasks.append(CopyTask(relative, size, "conflict", tr("на диске другой файл с этим именем")))
             continue
         twin = ""
         if by_size.get(size) and size:
@@ -108,9 +109,9 @@ def compare(source: Path, disk: Path, patterns, fs=None, progress=None):
             except OSError:
                 pass  # cannot compare: it is offered for copying, and copying reports the problem
         if twin:
-            tasks.append(CopyTask(relative, size, "elsewhere", f"уже есть на диске: {twin}"))
+            tasks.append(CopyTask(relative, size, "elsewhere", tr("уже есть на диске: {twin}", twin=twin)))
         elif fs.upper() == "FAT32" and size > FAT32_LIMIT:
-            tasks.append(CopyTask(relative, size, "too_big", "больше 4 ГБ, на FAT32 не поместится"))
+            tasks.append(CopyTask(relative, size, "too_big", tr("больше 4 ГБ, на FAT32 не поместится")))
         else:
             tasks.append(CopyTask(relative, size, "copy"))
     return tasks, fs
@@ -127,7 +128,7 @@ def copy_one(source: Path, disk: Path, task: CopyTask, journal) -> bool:
     try:
         destination.parent.mkdir(parents=True, exist_ok=True)
         if os.path.lexists(destination):
-            journal.write("копирование", task.relative, str(destination), False, "имя уже занято")
+            journal.write("копирование", task.relative, str(destination), False, tr("имя уже занято"))
             return False
         digest = hashlib.md5()
         with open(origin, "rb") as reader, open(partial, "xb") as writer:
@@ -138,13 +139,13 @@ def copy_one(source: Path, disk: Path, task: CopyTask, journal) -> bool:
             writer.flush()
             os.fsync(writer.fileno())
         if meta.md5(partial) != digest.hexdigest():
-            raise OSError("копия не совпала с оригиналом")
+            raise OSError(tr("копия не совпала с оригиналом"))
         try:
             shutil.copystat(origin, partial)  # the date; some disks refuse it, the content is what matters
         except OSError:
             pass
         if os.path.lexists(destination):
-            raise OSError("имя уже занято")
+            raise OSError(tr("имя уже занято"))
         os.rename(partial, destination)
     except OSError as error:
         if created and partial.exists():

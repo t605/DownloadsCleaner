@@ -3,6 +3,8 @@ import os
 import sys
 from pathlib import Path
 
+from .i18n import tr
+
 
 def to_recycle_bin(path: Path):
     path = os.path.abspath(str(path))
@@ -28,4 +30,4 @@ def to_recycle_bin(path: Path):
     operation.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_WANTNUKEWARNING
     code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation))
     if code or operation.fAnyOperationsAborted or os.path.exists(path):
-        raise OSError("Windows не переместила файл в Корзину")
+        raise OSError(tr("Windows не переместила файл в Корзину"))

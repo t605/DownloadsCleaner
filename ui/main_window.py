@@ -3,17 +3,20 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, QUrl, Qt
+from PySide6.QtCore import QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
 from PySide6.QtWidgets import (QCheckBox, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPlainTextEdit, QProgressBar, QPushButton, QStackedWidget, QTabWidget, QVBoxLayout,
                                QWidget)
 
+from core import i18n
+from core.i18n import tr
 from core import actions, dupes, folders, names, onkey, paths, scan, state
 from core.journal import Journal
 from core.recycle import to_recycle_bin
 from core.version import VERSION
 
+from .language import MARK, apply_language, language_box
 from .theme import Backdrop, GlassDialog
 from .widgets import CheckTable, Worker
 
@@ -57,28 +60,28 @@ def row(*widgets):
 
 
 def size_text(size: int) -> str:
-    for unit, step in (("ГБ", 1024 ** 3), ("МБ", 1024 ** 2), ("КБ", 1024)):
+    for unit, step in ((tr("ГБ"), 1024 ** 3), (tr("МБ"), 1024 ** 2), (tr("КБ"), 1024)):
         if size >= step:
-            return f"{size / step:.1f} {unit}"
-    return f"{size} Б"
+            return f"{size / step:.1f} {tr(unit)}"
+    return f"{size} {tr('Б')}"
 
 
 class SettingsDialog(GlassDialog):
     def __init__(self, settings, parent):
         super().__init__(parent)
-        self.setWindowTitle("Настройки")
+        self.setWindowTitle(tr("Настройки"))
         self.resize(560, 460)
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Не трогать совсем (часть имени или маска вроде *.zip), по одному в строке"))
+        layout.addWidget(QLabel(tr("Не трогать совсем (часть имени или маска вроде *.zip), по одному в строке")))
         self.exclusions = QPlainTextEdit("\n".join(settings["exclusions"]))
         layout.addWidget(self.exclusions)
-        layout.addWidget(QLabel("Не раскладывать по папкам (часть имени), по одному в строке"))
+        layout.addWidget(QLabel(tr("Не раскладывать по папкам (часть имени), по одному в строке")))
         self.keep = QPlainTextEdit("\n".join(settings["keep_in_root"]))
         layout.addWidget(self.keep)
-        layout.addWidget(muted("Всегда не трогаются: файлы Coursera, exe, desktop.ini и недокачанные файлы."))
+        layout.addWidget(muted(tr("Всегда не трогаются: файлы Coursera, exe, desktop.ini и недокачанные файлы.")))
         buttons = QDialogButtonBox()
-        buttons.addButton("Сохранить", QDialogButtonBox.ButtonRole.AcceptRole)
-        buttons.addButton("Отмена", QDialogButtonBox.ButtonRole.RejectRole)
+        buttons.addButton(tr("Сохранить"), QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.addButton(tr("Отмена"), QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -90,14 +93,17 @@ class SettingsDialog(GlassDialog):
 
 
 class MainWindow(Backdrop):
+    language_changed = Signal()  # main.py then builds the window again
+
     def __init__(self, trash=to_recycle_bin):
         super().__init__()
         self.trash = trash
         self.settings = state.load_settings()
+        apply_language(self.settings["language"])
         self.items, self.skipped, self.known, self.removals, self.unclear = [], [], {}, [], []
         self.tasks, self.root, self.disk_root, self.journal, self.worker = [], None, None, None, None
         self.unticked, self.ticked = set(), set()
-        self.setWindowTitle(f"Очистка загрузок {VERSION}")
+        self.setWindowTitle(tr("Очистка загрузок {version}", version=VERSION))
         self.resize(1180, 760)
         self._build()
         self._refresh()
@@ -113,10 +119,10 @@ class MainWindow(Backdrop):
         icon = paths.asset("logo.ico")
         if icon.exists():
             logo.setPixmap(QIcon(str(icon)).pixmap(44, 44))
-        title = QLabel("Очистка загрузок")
+        title = QLabel(tr("Очистка загрузок"))
         title.setObjectName("title")
-        self.mode_normal = QPushButton("Обычный запуск")
-        self.mode_disk = QPushButton("На диск OnKey")
+        self.mode_normal = QPushButton(tr("Обычный запуск"))
+        self.mode_disk = QPushButton(tr("На диск OnKey"))
         for index, mode in enumerate((self.mode_normal, self.mode_disk)):
             mode.setObjectName("mode")
             mode.setCheckable(True)
@@ -124,25 +130,28 @@ class MainWindow(Backdrop):
             mode.setMinimumWidth(180)
             mode.clicked.connect(lambda _=False, i=index: self.set_mode(i))
         self.mode_normal.setChecked(True)
-        self.settings_button = button("Настройки", self.open_settings)
-        outer.addLayout(row(logo, title, None, self.mode_normal, self.mode_disk, self.settings_button))
+        self.settings_button = button(tr("Настройки"), self.open_settings)
+        self.language = language_box(self.choose_language)
+        outer.addLayout(row(logo, title, None, self.mode_normal, self.mode_disk, self.settings_button, self.language))
 
         self.folder_edit = QLineEdit(self.settings["folder"])
+        self.folder_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
         self.folder_edit.textChanged.connect(self._folder_changed)
-        self.folder_button = button("Выбрать папку…", self.choose_folder)
-        self.scan_button = button("Сканировать", self.start_scan, primary=True)
+        self.folder_button = button(tr("Выбрать папку…"), self.choose_folder)
+        self.scan_button = button(tr("Сканировать"), self.start_scan, primary=True)
         self.disk_edit = QLineEdit(self.settings["disk"])
-        self.disk_edit.setPlaceholderText("Диск OnKey или папка на нём")
+        self.disk_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.disk_edit.setPlaceholderText(tr("Диск OnKey или папка на нём"))
         self.disk_edit.textChanged.connect(self._folder_changed)
-        self.disk_button = button("Выбрать диск…", self.choose_disk)
+        self.disk_button = button(tr("Выбрать диск…"), self.choose_disk)
         self.disk_row = QWidget()
         disk_layout = QHBoxLayout(self.disk_row)
         disk_layout.setContentsMargins(0, 0, 0, 0)
-        disk_layout.addWidget(QLabel("Диск:"))
+        disk_layout.addWidget(QLabel(tr("Диск:")))
         disk_layout.addWidget(self.disk_edit, 1)
         disk_layout.addWidget(self.disk_button)
         self.last_label = muted()
-        first = row(QLabel("Папка:"), self.folder_edit, self.folder_button, self.scan_button)
+        first = row(QLabel(tr("Папка:")), self.folder_edit, self.folder_button, self.scan_button)
         first.setStretch(1, 1)
         outer.addWidget(card(first, self.disk_row, self.last_label))
 
@@ -154,7 +163,7 @@ class MainWindow(Backdrop):
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
         self.progress.hide()
-        self.status = muted("Выберите папку и нажмите «Сканировать».")
+        self.status = muted(tr("Выберите папку и нажмите «Сканировать»."))
         outer.addWidget(self.progress)
         outer.addWidget(self.status)
         self.disk_row.hide()
@@ -169,46 +178,46 @@ class MainWindow(Backdrop):
     def _build_normal(self):
         self.tabs = QTabWidget()
 
-        self.only_new = QCheckBox("Только новые с прошлого запуска")
+        self.only_new = QCheckBox(tr("Только новые с прошлого запуска"))
         self.only_new.setChecked(True)
         self.only_new.toggled.connect(lambda _: self._refresh())
-        self.rename_table = CheckTable(["Было", "Станет (можно исправить)", "Пометка"], [True, True, False], editable=1)
+        self.rename_table = CheckTable([tr("Было"), tr("Станет (можно исправить)"), tr("Пометка")], [True, True, False], editable=1)
         self.rename_table.edited.connect(self.edit_name)
-        self.rename_button = button("Подтвердить переименование", self.do_rename, primary=True)
+        self.rename_button = button(tr("Подтвердить переименование"), self.do_rename, primary=True)
         self.tabs.addTab(self._tab(row(self.only_new, None), self.rename_table,
-                                   row(None, self.rename_button)), "Переименование")
+                                   row(None, self.rename_button)), tr("Переименование"))
 
-        self.copy_table = CheckTable(["Удалить в Корзину", "Оставить", "Почему"], [True, True, False])
-        self.unclear_table = CheckTable(["Файл", "Похожий файл", "Почему оставлены оба"], [True, True, False],
+        self.copy_table = CheckTable([tr("Удалить в Корзину"), tr("Оставить"), tr("Почему")], [True, True, False])
+        self.unclear_table = CheckTable([tr("Файл"), tr("Похожий файл"), tr("Почему оставлены оба")], [True, True, False],
                                         checkable=False)
-        self.delete_button = button("Подтвердить удаление", self.do_delete, primary=True)
+        self.delete_button = button(tr("Подтвердить удаление"), self.do_delete, primary=True)
         self.tabs.addTab(self._tab(self.copy_table, row(None, self.delete_button),
-                                   muted("Неясные случаи: программа их не удаляет"), self.unclear_table), "Копии")
+                                   muted(tr("Неясные случаи: программа их не удаляет")), self.unclear_table), tr("Копии"))
 
-        self.move_table = CheckTable(["Что", "В папку", "Пометка"], [True, True, False])
-        self.move_button = button("Подтвердить раскладку", self.do_move, primary=True)
-        self.tabs.addTab(self._tab(self.move_table, row(None, self.move_button)), "По папкам")
+        self.move_table = CheckTable([tr("Что"), tr("В папку"), tr("Пометка")], [True, True, False])
+        self.move_button = button(tr("Подтвердить раскладку"), self.do_move, primary=True)
+        self.tabs.addTab(self._tab(self.move_table, row(None, self.move_button)), tr("По папкам"))
 
-        self.lost_table = CheckTable(["Файл без автора", "Вид"], [True, False])
-        self.lost_video = button("Видео → «Под вопросом»", lambda: self.do_no_author("video"), primary=True)
-        self.lost_pdf = button("PDF → «Книги для сортировки»", lambda: self.do_no_author("pdf"), primary=True)
-        self.tabs.addTab(self._tab(muted("Эти файлы переносятся только этими двумя кнопками."), self.lost_table,
-                                   row(None, self.lost_video, self.lost_pdf)), "Без автора")
+        self.lost_table = CheckTable([tr("Файл без автора"), tr("Вид")], [True, False])
+        self.lost_video = button(tr("Видео → «Под вопросом»"), lambda: self.do_no_author("video"), primary=True)
+        self.lost_pdf = button(tr("PDF → «Книги для сортировки»"), lambda: self.do_no_author("pdf"), primary=True)
+        self.tabs.addTab(self._tab(muted(tr("Эти файлы переносятся только этими двумя кнопками.")), self.lost_table,
+                                   row(None, self.lost_video, self.lost_pdf)), tr("Без автора"))
 
         self.summary = QPlainTextEdit()
         self.summary.setReadOnly(True)
-        self.log_button = button("Открыть журнал", self.open_journal)
-        self.tabs.addTab(self._tab(self.summary, row(None, self.log_button)), "Итог")
+        self.log_button = button(tr("Открыть журнал"), self.open_journal)
+        self.tabs.addTab(self._tab(self.summary, row(None, self.log_button)), tr("Итог"))
         for table in (self.rename_table, self.copy_table, self.move_table, self.lost_table):
             table.changed.connect(self._counts)
         return self.tabs
 
     def _build_disk(self):
-        self.disk_info = muted("Выберите диск и нажмите «Сканировать». Копируется всё из папки вместе с подпапками; "
-                               "ничего не переносится и не удаляется.")
-        self.disk_table = CheckTable(["Файл", "Размер", "Состояние"], [True, False, False])
+        self.disk_info = muted(tr("Выберите диск и нажмите «Сканировать». Копируется всё из папки вместе с подпапками; "
+                               "ничего не переносится и не удаляется."))
+        self.disk_table = CheckTable([tr("Файл"), tr("Размер"), tr("Состояние")], [True, False, False])
         self.disk_table.changed.connect(self._counts)
-        self.copy_button = button("Подтвердить копирование", self.do_copy, primary=True)
+        self.copy_button = button(tr("Подтвердить копирование"), self.do_copy, primary=True)
         return self._tab(self.disk_info, self.disk_table, row(None, self.copy_button))
 
     # ---------------- choosing
@@ -217,15 +226,15 @@ class MainWindow(Backdrop):
         self.pages.setCurrentIndex(index)
         self.disk_row.setVisible(index == 1)
         (self.mode_disk if index else self.mode_normal).setChecked(True)
-        self.status.setText("Нажмите «Сканировать».")
+        self.status.setText(tr("Нажмите «Сканировать»."))
 
     def choose_folder(self):
-        chosen = QFileDialog.getExistingDirectory(self, "Папка загрузок", self.folder_edit.text())
+        chosen = QFileDialog.getExistingDirectory(self, tr("Папка загрузок"), self.folder_edit.text())
         if chosen:
             self.folder_edit.setText(os.path.normpath(chosen))
 
     def choose_disk(self):
-        chosen = QFileDialog.getExistingDirectory(self, "Диск OnKey", self.disk_edit.text())
+        chosen = QFileDialog.getExistingDirectory(self, tr("Диск OnKey"), self.disk_edit.text())
         if chosen:
             self.disk_edit.setText(os.path.normpath(chosen))
 
@@ -236,13 +245,21 @@ class MainWindow(Backdrop):
         self.last_label.setText("")
         self._refresh()
 
+    def choose_language(self, code):
+        if self.busy() or code == i18n.language():
+            return
+        self.settings["language"] = code
+        state.save_settings(self.settings)
+        apply_language(code)
+        self.language_changed.emit()
+
     def open_settings(self):
         dialog = SettingsDialog(self.settings, self)
         if dialog.exec():
             self.settings.update(dialog.values())
             state.save_settings(self.settings)
             self._folder_changed()
-            self.status.setText("Настройки сохранены. Нажмите «Сканировать».")
+            self.status.setText(tr("Настройки сохранены. Нажмите «Сканировать»."))
 
     # ---------------- background work
 
@@ -268,7 +285,7 @@ class MainWindow(Backdrop):
 
     def _work_failed(self, text):
         self._finish()
-        self.status.setText(f"Ошибка: {text}")
+        self.status.setText(tr("Ошибка: {text}", text=text))
 
     def _finish(self):
         self.worker.wait()
@@ -278,7 +295,7 @@ class MainWindow(Backdrop):
 
     def _lock(self, locked):
         for widget in (self.folder_edit, self.folder_button, self.disk_edit, self.disk_button, self.scan_button,
-                       self.settings_button, self.mode_normal, self.mode_disk, self.pages):
+                       self.settings_button, self.mode_normal, self.mode_disk, self.language, self.pages):
             widget.setEnabled(not locked)
 
     def _progress(self, text, number, total):
@@ -288,7 +305,7 @@ class MainWindow(Backdrop):
 
     def closeEvent(self, event):
         if self.busy():
-            self.status.setText("Идёт работа. Дождитесь окончания и закройте окно.")
+            self.status.setText(tr("Идёт работа. Дождитесь окончания и закройте окно."))
             event.ignore()
         else:
             event.accept()
@@ -298,7 +315,7 @@ class MainWindow(Backdrop):
     def start_scan(self):
         folder = Path(self.folder_edit.text().strip())
         if not self.folder_edit.text().strip() or not folder.is_dir():
-            self.status.setText("Папка не найдена. Нажмите «Выбрать папку…».")
+            self.status.setText(tr("Папка не найдена. Нажмите «Выбрать папку…»."))
             return
         if self.pages.currentIndex() == 1:
             self._scan_disk(folder)
@@ -319,16 +336,16 @@ class MainWindow(Backdrop):
             self.unticked, self.ticked = set(), set()
             self.only_new.setChecked(bool(last))
             new = sum(1 for i in self.items if i.new)
-            self.last_label.setText(f"Прошлый запуск: {last}. Новых файлов: {new}." if last
-                                    else f"Первый запуск для этой папки. Файлов: {new}.")
-            self.status.setText("Проверьте таблицы. Ничего ещё не изменено.")
+            self.last_label.setText(tr("Прошлый запуск: {last}. Новых файлов: {new}.", last=last, new=new) if last
+                                    else tr("Первый запуск для этой папки. Файлов: {new}.", new=new))
+            self.status.setText(tr("Проверьте таблицы. Ничего ещё не изменено."))
             self._refresh()
 
         self._start(job, done)
 
     def _scan_disk(self, source):
         disk_text = self.disk_edit.text().strip()
-        problem = onkey.check_folders(source, Path(disk_text)) if disk_text else "Выберите диск."
+        problem = onkey.check_folders(source, Path(disk_text)) if disk_text else tr("Выберите диск.")
         if problem:
             self.status.setText(problem)
             return
@@ -340,22 +357,22 @@ class MainWindow(Backdrop):
         def done(result):
             self.tasks, fs = result
             self.root, self.disk_root, self.journal = source, disk, Journal()
-            labels = {"copy": "будет скопирован", "present": "уже на диске", "elsewhere": "уже на диске",
-                      "conflict": "пропуск", "too_big": "пропуск"}
+            labels = {"copy": tr("будет скопирован"), "present": tr("уже на диске"), "elsewhere": tr("уже на диске"),
+                      "conflict": tr("пропуск"), "too_big": tr("пропуск")}
             shown = [t for t in self.tasks if t.status != "present"]
             self.disk_table.fill([(t, [t.relative, size_text(t.size), t.note or labels[t.status]], t.status == "copy",
                                    "good" if t.status == "copy" else "warn") for t in shown])
             need = sum(t.size for t in self.tasks if t.status == "copy")
             free = onkey.free_space(disk)
             present = sum(1 for t in self.tasks if t.status in ("present", "elsewhere"))
-            text = (f"Файловая система: {fs or 'не определена'}. Уже на диске: {present}. "
-                    f"Нужно скопировать: {size_text(need)}, свободно: {size_text(free)}.")
+            text = tr("Файловая система: {fs}. Уже на диске: {present}. Нужно скопировать: {need}, свободно: {free}.",
+                      fs=fs or tr("не определена"), present=present, need=size_text(need), free=size_text(free))
             if fs.upper() == "FAT32":
-                text += " Это FAT32: файлы больше 4 ГБ на такой диск не поместятся."
+                text += tr(" Это FAT32: файлы больше 4 ГБ на такой диск не поместятся.")
             if need > free:
-                text += " Места не хватает: снимите часть галочек."
+                text += tr(" Места не хватает: снимите часть галочек.")
             self.disk_info.setText(text)
-            self.status.setText("Проверьте список. Ничего ещё не скопировано.")
+            self.status.setText(tr("Проверьте список. Ничего ещё не скопировано."))
             self._counts()
 
         self._start(lambda progress: onkey.compare(source, disk, patterns, progress=progress), done)
@@ -384,15 +401,15 @@ class MainWindow(Backdrop):
         copies = {id(r.remove) for r in pending}
         lines = []
         for item in shown:
-            note, tone = item.note, "warn" if not item.author or "проверьте" in item.note else ""
+            note, tone = item.note, "warn" if not item.author or tr("проверьте") in item.note else ""
             changes = item.proposed != item.name
             copy = id(item) in copies
-            guess = "проверьте" in item.note
+            guess = tr("проверьте") in item.note
             if copy:
-                note, tone = "это копия, сначала вкладка «Копии»", "warn"
+                note, tone = tr("это копия, сначала вкладка «Копии»"), "warn"
             elif changes and (targets.count(item.proposed.lower()) > 1
                               or actions.taken(item.path, item.path.with_name(item.proposed))):
-                note, tone = "имя занято, будет пропущен", "warn"
+                note, tone = tr("имя занято, будет пропущен"), "warn"
             ticked = changes and not copy and (("r", id(item)) in self.ticked
                                                or not guess and ("r", id(item)) not in self.unticked)
             lines.append((item, [item.name, item.proposed, note], ticked, tone))
@@ -408,21 +425,21 @@ class MainWindow(Backdrop):
         for move in folders.plan(self.root, self.items, self.settings["exclusions"], self.settings["keep_in_root"],
                                  self.known):
             copy = move.item is not None and id(move.item) in copies
-            what = move.source.name if move.item else f"[папка курса] {move.source.name}"
-            guess = move.item is not None and "проверьте" in move.item.note
-            note = "это копия, сначала вкладка «Копии»" if copy else \
-                "автор угадан по тексту, проверьте" if guess else \
-                "имя ещё не изменено" if move.item and move.item.proposed != move.item.name else \
-                "новая папка" if move.new_folder else ""
+            what = move.source.name if move.item else tr("[папка курса] {name}", name=move.source.name)
+            guess = move.item is not None and tr("проверьте") in move.item.note
+            note = tr("это копия, сначала вкладка «Копии»") if copy else \
+                tr("автор угадан по тексту, проверьте") if guess else \
+                tr("имя ещё не изменено") if move.item and move.item.proposed != move.item.name else \
+                tr("новая папка") if move.new_folder else ""
             key = ("m", str(move.source))
             ticked = not copy and (key in self.ticked or not guess and key not in self.unticked)
             lines.append((move, [what, move.folder, note], ticked,
-                          "warn" if copy or guess or note == "имя ещё не изменено" else ""))
+                          "warn" if copy or guess or note == tr("имя ещё не изменено") else ""))
         self.move_table.fill(lines)
 
         kept = [names.norm(p) for p in self.settings["keep_in_root"] if names.norm(p)]
         lost = [i for i in media if not i.author and not any(p in names.norm(i.name) for p in kept)]
-        self.lost_table.fill([(i, [i.name, "видео" if i.kind == "video" else "PDF"],
+        self.lost_table.fill([(i, [i.name, tr("видео") if i.kind == "video" else "PDF"],
                                id(i) not in copies and ("n", id(i)) not in self.unticked, "") for i in lost])
         self._summary()
         self._counts()
@@ -452,20 +469,21 @@ class MainWindow(Backdrop):
         return any(r.remove is item and not r.keep.gone and not r.remove.gone for r in self.removals)
 
     def _counts(self):
-        for table, control, text in ((self.rename_table, self.rename_button, "Подтвердить переименование"),
-                                     (self.copy_table, self.delete_button, "Подтвердить удаление"),
-                                     (self.move_table, self.move_button, "Подтвердить раскладку"),
-                                     (self.disk_table, self.copy_button, "Подтвердить копирование")):
+        for table, control, text in ((self.rename_table, self.rename_button, tr("Подтвердить переименование")),
+                                     (self.copy_table, self.delete_button, tr("Подтвердить удаление")),
+                                     (self.move_table, self.move_button, tr("Подтвердить раскладку")),
+                                     (self.disk_table, self.copy_button, tr("Подтвердить копирование"))):
             number = len(table.checked())
             control.setText(f"{text} ({number})")
             control.setEnabled(number > 0)
         kinds = [i.kind for i in self.lost_table.checked()]
-        for control, kind, text in ((self.lost_video, "video", "Видео → «Под вопросом»"),
-                                    (self.lost_pdf, "pdf", "PDF → «Книги для сортировки»")):
+        for control, kind, text in ((self.lost_video, "video", tr("Видео → «Под вопросом»")),
+                                    (self.lost_pdf, "pdf", tr("PDF → «Книги для сортировки»"))):
             control.setText(f"{text} ({kinds.count(kind)})")
             control.setEnabled(kind in kinds)
 
     def edit_name(self, item, text):
+        text = text.replace(MARK, "")  # never part of a file name
         self._remember_ticks()
         suffix = item.path.suffix
         stem = text[:-len(suffix)] if suffix and text.lower().endswith(suffix.lower()) else text
@@ -473,7 +491,7 @@ class MainWindow(Backdrop):
             new = names.sanitize(stem) + suffix.lower()
             item.proposed = item.name if new == item.name else new
             item.author = names.parse_final(item.proposed, item.kind, self.known)
-            item.note = "исправлено вами" if item.author else "автор не найден"
+            item.note = tr("исправлено вами") if item.author else tr("автор не найден")
             self.unticked.discard(("r", id(item)))
             self.ticked.add(("r", id(item)))
         # redraw after the editor has closed
@@ -485,19 +503,19 @@ class MainWindow(Backdrop):
         state.remember(self.root, self.items)
         self._refresh()
         skipped = len(self.journal.skipped())
-        self.status.setText(text + (f" Пропущено всего: {skipped}, причины на вкладке «Итог»." if skipped else ""))
+        self.status.setText(text + (tr(" Пропущено всего: {skipped}, причины на вкладке «Итог».", skipped=skipped) if skipped else ""))
 
     def do_rename(self):
         chosen = self.rename_table.checked()
         self._remember_ticks()
         done = sum(actions.rename(i, i.proposed, self.journal) for i in chosen if i.proposed != i.name)
-        self._after_action(f"Переименовано: {done}.")
+        self._after_action(tr("Переименовано: {done}.", done=done))
 
     def do_delete(self):
         chosen = self.copy_table.checked()
         self._remember_ticks()
         done = sum(actions.remove(r, self.journal, self.trash) for r in chosen)
-        self._after_action(f"Удалено в Корзину: {done}.")
+        self._after_action(tr("Удалено в Корзину: {done}.", done=done))
 
     def do_move(self):
         chosen = self.move_table.checked()
@@ -505,37 +523,37 @@ class MainWindow(Backdrop):
         # files first: a course folder moving must not change where a file is
         done = sum(actions.move(m, self.root, self.journal)
                    for m in sorted(chosen, key=lambda m: m.item is None))
-        self._after_action(f"Перемещено: {done}.")
+        self._after_action(tr("Перемещено: {done}.", done=done))
 
     def do_no_author(self, kind):
         chosen = [i for i in self.lost_table.checked() if i.kind == kind]
         self._remember_ticks()
         planned = folders.plan_no_author(self.root, chosen, kind, self.settings["keep_in_root"])
         done = sum(actions.move(m, self.root, self.journal) for m in planned)
-        self._after_action(f"Перемещено: {done}.")
+        self._after_action(tr("Перемещено: {done}.", done=done))
 
     def do_copy(self):
         chosen = [t for t in self.disk_table.checked() if t.status == "copy"]
         if not chosen:
-            self.status.setText("Отмечены только файлы, которые копировать нельзя.")
+            self.status.setText(tr("Отмечены только файлы, которые копировать нельзя."))
             return
         if sum(t.size for t in chosen) > onkey.free_space(self.disk_root):
-            self.status.setText("На диске не хватает места. Снимите часть галочек.")
+            self.status.setText(tr("На диске не хватает места. Снимите часть галочек."))
             return
         source, disk, journal = self.root, self.disk_root, self.journal
 
         def job(progress):
             copied = 0
             for number, task in enumerate(chosen):
-                progress(f"Копирую: {task.relative}", number, len(chosen))
+                progress(tr("Копирую: {name}", name=task.relative), number, len(chosen))
                 copied += onkey.copy_one(source, disk, task, journal)
             return copied
 
         def done(copied):
             self.disk_table.fill([])
-            self.disk_info.setText(f"Скопировано: {copied} из {len(chosen)}. Пропущено: {len(chosen) - copied}. "
-                                   f"Журнал: {journal.path}")
-            self.status.setText("Готово. Чтобы проверить, нажмите «Сканировать» ещё раз.")
+            self.disk_info.setText(tr("Скопировано: {copied} из {total}. Пропущено: {skipped}. Журнал: {path}",
+                                      copied=copied, total=len(chosen), skipped=len(chosen) - copied, path=journal.path))
+            self.status.setText(tr("Готово. Чтобы проверить, нажмите «Сканировать» ещё раз."))
 
         self._start(job, done)
 
@@ -543,26 +561,26 @@ class MainWindow(Backdrop):
 
     def _summary(self):
         journal = self.journal
-        lines = [f"Переименовано: {journal.count('переименование')}",
-                 f"Перемещено файлов: {journal.count('перемещение')}",
-                 f"Перемещено папок курсов: {journal.count('перемещение папки курса')}",
-                 f"Удалено в Корзину: {journal.count('удаление копии')}"]
+        lines = [tr("Переименовано: {count}", count=journal.count("переименование")),
+                 tr("Перемещено файлов: {count}", count=journal.count("перемещение")),
+                 tr("Перемещено папок курсов: {count}", count=journal.count("перемещение папки курса")),
+                 tr("Удалено в Корзину: {count}", count=journal.count("удаление копии"))]
         lost = [i.name for i in self.live() if i.kind != "other" and not i.author]
-        lines += ["", f"Без автора: {len(lost)}"] + [f"  {name}" for name in lost]
+        lines += ["", tr("Без автора: {count}", count=len(lost))] + [f"  {name}" for name in lost]
         moved_lost = [w for a, w, n, ok, _ in journal.results
                       if ok and a == "перемещение" and n.split(os.sep)[0] in (scan.NO_AUTHOR_VIDEO, scan.NO_AUTHOR_PDF)]
         if moved_lost:
-            lines += ["", f"Без автора, перенесены в отдельные папки: {len(moved_lost)}"] + [f"  {n}" for n in moved_lost]
+            lines += ["", tr("Без автора, перенесены в отдельные папки: {count}", count=len(moved_lost))] + [f"  {n}" for n in moved_lost]
         skipped = journal.skipped()
         if skipped:
-            lines += ["", f"Пропущено: {len(skipped)}"] + [f"  {was}: {reason}" for _, was, _, _, reason in skipped]
+            lines += ["", tr("Пропущено: {count}", count=len(skipped))] + [f"  {was}: {reason}" for _, was, _, _, reason in skipped]
         unclear = [(a, b, why) for a, b, why in self.unclear if not a.gone and not b.gone]
         if unclear:
-            lines += ["", f"Неясные копии, оставлены оба файла: {len(unclear)}"]
-            lines += [f"  {a.name}  и  {b.name}: {why}" for a, b, why in unclear]
-        lines += ["", f"Не тронуто по правилам и исключениям: {len(self.skipped)}"]
+            lines += ["", tr("Неясные копии, оставлены оба файла: {count}", count=len(unclear))]
+            lines += [tr("  {a}  и  {b}: {why}", a=a.name, b=b.name, why=why) for a, b, why in unclear]
+        lines += ["", tr("Не тронуто по правилам и исключениям: {count}", count=len(self.skipped))]
         lines += [f"  {name}" for name in self.skipped]
-        lines += ["", f"Журнал: {journal.path if journal.results else 'появится после первого действия'}"]
+        lines += ["", tr("Журнал: {path}", path=journal.path if journal.results else tr("появится после первого действия"))]
         self.summary.setPlainText("\n".join(lines))
 
     def open_journal(self):

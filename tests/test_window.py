@@ -1,5 +1,7 @@
 """The whole way through the window, on a made-up folder."""
+import ast
 import os
+import re
 import tempfile
 import threading
 import unittest
@@ -7,8 +9,10 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from core import i18n  # noqa: E402
 from tools.make_test_folder import make  # noqa: E402
 from ui import theme  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
@@ -35,6 +39,7 @@ class Window(unittest.TestCase):
     def tearDown(self):
         self.window.close()
         os.environ.pop("DOWNLOADS_CLEANER_DATA")
+        i18n.set_language("ru")
         self.temp.cleanup()
 
     def wait(self):
@@ -68,7 +73,7 @@ class Window(unittest.TestCase):
         window.do_no_author("pdf")
         self.assertIn("Книги для сортировки/Чек-лист утро.pdf", self.files())
         summary = window.summary.toPlainText()
-        self.assertIn("Удалено в Корзину: 3", summary)
+        self.assertIn("Moved to the Recycle Bin: 3", summary)
         self.assertTrue(window.journal.path.exists())
 
     def test_results_arrive_in_the_window_thread(self):
@@ -100,6 +105,42 @@ class Window(unittest.TestCase):
         self.wait()
         self.assertEqual(self.files(), before)
         self.assertTrue((self.root / "OnKey" / "Маматов - Курс массажа" / "урок 1.mp4").exists())
+
+    def test_english_by_default(self):
+        self.assertEqual(self.window.scan_button.text(), "Scan")
+
+    def test_hebrew_is_right_to_left_and_works(self):
+        self.window.choose_language("he")
+        window = MainWindow(self.window.trash)
+        window.folder_edit.setText(str(self.downloads))
+        self.assertEqual(window.scan_button.text(), "סריקה")
+        self.assertEqual(window.layoutDirection(), Qt.LayoutDirection.RightToLeft)
+        window.start_scan()
+        while window.busy():
+            self.app.processEvents()
+        item = next(i for i in window.items if i.name == "a81f3c9e0b7d4456.mp4")
+        window.edit_name(item, "Рид. Растяжка\u200e")
+        self.app.processEvents()
+        window.do_rename()
+        self.assertIn("Рид. Растяжка.mp4", self.files())
+        window.close()
+        self.window.choose_language("en")
+
+
+class Translations(unittest.TestCase):
+    def test_every_text_has_three_languages(self):
+        root = Path(__file__).resolve().parent.parent
+        missing = []
+        for path in [root / "main.py", *root.glob("core/*.py"), *root.glob("ui/*.py")]:
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8-sig"))):
+                if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "tr":
+                    missing += [c.value for c in ast.walk(node.args[0]) if isinstance(c, ast.Constant)
+                                and isinstance(c.value, str) and c.value not in i18n.TABLE]
+        self.assertEqual(missing, [])
+        for russian, translations in i18n.TABLE.items():
+            fields = set(re.findall(r"{\w+}", russian))
+            for text in translations:
+                self.assertEqual(set(re.findall(r"{\w+}", text)), fields, russian)
 
 
 if __name__ == "__main__":
