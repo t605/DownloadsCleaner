@@ -7,13 +7,36 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtCore import QEvent, Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
+from shiboken6 import isValid  # noqa: E402
 
 from core import cancel, i18n, state  # noqa: E402
 from tools.make_test_folder import make  # noqa: E402
 from ui import theme  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
+
+
+def application() -> QApplication:
+    """One application for all tests, with the look applied once: applying it again restyles
+    every window that still exists."""
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+        theme.apply(app)
+    return app
+
+
+def dispose(window):
+    """Destroys a window. Closing only hides it, and hidden windows make every later test slower."""
+    if not isValid(window):
+        return
+    if window.worker:  # a failed test may leave work running
+        window.stop()
+        window.worker.wait()
+    window.close()
+    window.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def snapshot(folder: Path) -> dict:
@@ -54,8 +77,7 @@ class Windowed(Temporary):
         super().setUp()
         make(self.root)
         self.downloads, self.disk = self.root / "Downloads", self.root / "OnKey"
-        self.app = QApplication.instance() or QApplication([])
-        theme.apply(self.app)
+        self.app = application()
         self.deleted = []
         self.window = self.open_window()
 
@@ -66,7 +88,7 @@ class Windowed(Temporary):
     def open_window(self):
         window = MainWindow(self.trash)
         window.folder_edit.setText(str(self.downloads))
-        self.addCleanup(window.close)
+        self.addCleanup(dispose, window)
         return window
 
     def wait(self, window=None):

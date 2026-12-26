@@ -10,15 +10,20 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.base import Temporary, Windowed, snapshot
+from tests.base import Temporary, Windowed, dispose, snapshot
 
 from core import actions, cancel, dupes, folders, i18n, meta, names, onkey, samples, scan, state  # noqa: E402
 from core.journal import Journal  # noqa: E402
+from ui.main_window import MainWindow  # noqa: E402
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 
 
 class A02ScanShowsBeforeAndAfter(Windowed):
+    def test_no_window_is_left_behind(self):
+        dispose(self.open_window())
+        self.assertEqual(sum(isinstance(w, MainWindow) for w in self.app.topLevelWidgets()), 1)
+
     def test_rename_table(self):
         self.scan()
         rows = {before: after for before, after, _ in self.rows(self.window.rename_table)}
