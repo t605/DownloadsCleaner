@@ -16,7 +16,7 @@ def run_gui() -> int:
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("michael.downloadscleaner")
     app = QApplication(sys.argv)
-    icon = paths.asset("logo.ico")
+    icon = paths.asset("app.ico")  # taskbar and title bar: the same as the desktop shortcut
     if icon.exists():
         app.setWindowIcon(QIcon(str(icon)))
     app.setDesktopFileName("downloadscleaner")

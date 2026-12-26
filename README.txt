@@ -1,4 +1,4 @@
-﻿Очистка загрузок (DownloadsCleaner), Version 1.0.1
+﻿Очистка загрузок (DownloadsCleaner), Version 1.0.2
 Built with Claude Code.
 
 Программа наводит порядок в папке загрузок. Без кнопки «Подтвердить» она ничего не меняет.
