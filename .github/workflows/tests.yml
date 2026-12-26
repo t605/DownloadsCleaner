@@ -54,6 +54,7 @@ jobs:
             --collect-all av main.py
           if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed' }
           $run = Start-Process dist\DownloadsCleaner.exe -ArgumentList '--selftest' -PassThru
+          $null = $run.Handle
           if (-not $run.WaitForExit(180000)) { $run.Kill(); throw 'The self check did not finish' }
           if ($run.ExitCode -ne 0) {
             Get-Content "$env:LOCALAPPDATA\DownloadsCleaner\selftest.txt" -ErrorAction SilentlyContinue
@@ -64,6 +65,7 @@ jobs:
         run: |
           function Run($file, $arguments) {
             $run = Start-Process $file -ArgumentList $arguments -PassThru
+            $null = $run.Handle
             if (-not $run.WaitForExit(120000)) { $run.Kill(); throw "$file $arguments did not finish" }
             if ($run.ExitCode -ne 0) {
               Get-Content "$env:LOCALAPPDATA\DownloadsCleaner\log.txt" -ErrorAction SilentlyContinue

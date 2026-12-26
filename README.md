@@ -114,8 +114,8 @@ Guesses (an author read from the text of a PDF, or a single word that may be an 
 | Case | Condition | What is kept |
 | --- | --- | --- |
 | Exact copy | Same size and same MD5. Compared once more just before deleting. | The clearest, oldest name. |
-| Same recording | Identical video and sound data, only the labels differ. | The clearest, oldest name. |
-| Two qualities | Same title once quality and copy marks are removed, same length (within half a second), different resolution, the file that stays has sound and is not cut off. | **The smaller file**; the bigger one goes to the Recycle Bin. |
+| Same recording | Identical video and sound data, only the labels differ. With different subtitles or attachments both are kept. | The clearest, oldest name. |
+| Two qualities | Same title once quality and copy marks are removed, same length (within half a second), different resolution, the file that stays has sound and is not cut off or holed. | **The smaller file**; the bigger one goes to the Recycle Bin. |
 
 Anything else is listed as unclear and left alone. Copies are searched at the top level of the folder.
 

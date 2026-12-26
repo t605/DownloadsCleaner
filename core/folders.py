@@ -71,7 +71,8 @@ def plan(folder: Path, items, patterns, keep_in_root=(), known=None):
 
     def target(author):
         existing = _main_folder(author, directories)
-        if existing:
+        by_surname = names.norm(existing) == names.norm(names.surname_of(author))
+        if existing and not (by_surname and shared(author)):
             return existing, False
         name = author if shared(author) else names.surname_of(author)
         planned.setdefault(names.norm(name), names.sanitize(name))

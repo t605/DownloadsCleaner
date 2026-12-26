@@ -107,6 +107,55 @@ class A05Duplicates(Windowed):
         names_found = self.removed_names()
         self.assertFalse([n for n in names_found if re.search("Гимнастика|История|Лекция|Зарядка", n)], names_found)
 
+    def test_numbers_and_symbols_tell_lessons_apart(self):
+        pairs = (("Зарядка (2) 360p", "Зарядка 720p"), ("Урок (1) 360p", "Урок (2) 720p"),
+                 ("Йога (2) [360p]", "Йога (3) [720p]"), ("Растяжка 🦵", "Растяжка 💪"),
+                 ("Сборник 240 поз", "Сборник 360 поз"))
+        for number, (small, big) in enumerate(pairs):
+            self.pair(f"{small}.mp4", f"{big}.mp4", seconds=10 + number)
+        found = self.removed_names()
+        self.assertFalse([name for name in found if re.search("Зарядка|Урок|Йога|Растяжка|Сборник", name)], found)
+
+    def test_slightly_cut_or_holed_file_is_not_complete(self):
+        path = self.downloads / "Длинное.mkv"
+        samples.video(path, seconds=120, shade=10)
+        whole = path.read_bytes()
+        length = meta.video_info(path)["duration"]
+        self.assertTrue(meta.complete(path, length))
+        path.write_bytes(whole[:len(whole) * 97 // 100])
+        self.assertFalse(meta.complete(path, length))
+        path.write_bytes(whole[:len(whole) // 2] + bytes(len(whole) // 4) + whole[len(whole) * 3 // 4:])
+        self.assertFalse(meta.complete(path, length))
+
+    def test_subtitles_keep_both_files(self):
+        import av
+        plain, titled = self.downloads / "Фильм.mkv", self.downloads / "Фильм с субтитрами.mkv"
+        samples.video(plain, seconds=13, shade=15)
+        with av.open(str(plain)) as source, av.open(str(titled), "w") as target:
+            copies = {s.index: target.add_stream_from_template(s) for s in source.streams}
+            target.add_attachment(name="font.ttf", mimetype="application/x-truetype-font", data=b"font")
+            for packet in source.demux():
+                if packet.dts is None:
+                    continue
+                packet.stream = copies[packet.stream.index]
+                target.mux(packet)
+        removals, unclear = dupes.find(scan.scan(self.downloads, [], {})[0])
+        self.assertFalse([r for r in removals if r.remove.name.startswith("Фильм")])
+        self.assertTrue([1 for a, b, _ in unclear if {a.name, b.name} == {plain.name, titled.name}])
+
+    def test_stop_keeps_the_rest_of_the_files(self):
+        self.scan()
+
+        def trash(path):
+            self.trash(path)
+            self.window.stop()
+
+        self.window.trash = trash
+        self.delete()
+        self.assertEqual(len(self.deleted), 1)
+        self.assertIn("Stopped", self.window.status.text())
+        self.assertFalse(self.window.busy())
+
     def test_cut_off_file_is_not_the_one_that_stays(self):
         self.pair("Обрыв 360p.mkv", "Обрыв 720p.mkv", seconds=12)
         self.assertIn("Обрыв 720p.mkv", self.removed_names())
@@ -208,6 +257,16 @@ class A06SortingAndExclusions(Windowed):
         self.window.do_move()
         self.assertEqual(list(outside.iterdir()), [])
         self.assertIn("Иван Петров - Анатомия движения.pdf", [p.name for p in self.downloads.iterdir()])
+
+
+class A07Keyboard(Windowed):
+    def test_scan_key_does_nothing_while_busy(self):
+        self.scan()
+        self.window.do_delete()
+        self.window.start_scan()  # F5 in the middle of a deletion
+        self.wait()
+        self.assertEqual(len(self.deleted), 3)
+        self.assertIsNotNone(self.window.root)
 
 
 class A07DiskCopy(Windowed):
@@ -341,6 +400,28 @@ class A12BadData(Windowed):
         window = self.open_window()
         self.assertTrue(window.warning.isVisibleTo(window))
         self.assertTrue(settings.with_name("settings.json.bad").is_file())
+
+    def test_busy_settings_file_is_not_overwritten(self):
+        settings = self.root / "data" / "settings.json"
+        settings.parent.mkdir(exist_ok=True)
+        text = json.dumps({"exclusions": ["важное"]}, ensure_ascii=False)
+        settings.write_text(text, encoding="utf-8")
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError(13, "busy")):
+            window = self.open_window()
+            self.scan(window)
+        self.assertEqual(window.rename_table.rowCount(), 0)
+        self.assertTrue(window.locked)
+        self.assertEqual(settings.read_text(encoding="utf-8"), text)
+        self.scan(window)  # free again
+        self.assertEqual(window.settings["exclusions"], ["важное"])
+
+    def test_setup_window_leaves_a_damaged_file_for_the_program(self):
+        settings = self.root / "data" / "settings.json"
+        settings.parent.mkdir(exist_ok=True)
+        settings.write_text("{", encoding="utf-8")
+        state.save_settings(state.load_settings(keep=True))
+        self.assertEqual(settings.read_text(encoding="utf-8"), "{")
+        self.assertTrue(self.open_window().warning.text())
 
     def test_settings_saved_by_notepad(self):
         settings = self.root / "data" / "settings.json"

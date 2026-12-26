@@ -23,6 +23,11 @@ DEFAULTS = {"folder": default_folder(), "disk": "", "exclusions": [], "keep_in_r
 
 
 _damaged = []
+_locked = set()  # files that are there but could not be read: never written over
+
+
+def is_locked(name: str) -> bool:
+    return str(data_dir() / name) in _locked
 
 
 def _set_aside(path: Path):
@@ -41,28 +46,40 @@ def take_damaged() -> list:
     return found
 
 
-def _read(path: Path) -> dict:
+def _read(path: Path, keep=False) -> dict:
+    """keep: leave a damaged file where it is (the setup window: the program itself reports it)."""
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))  # Notepad may add a mark at the start
         if not isinstance(data, dict):
             raise ValueError("not a table of settings")
+    except FileNotFoundError:
+        _locked.discard(str(path))
+        return {}
     except OSError:
+        _locked.add(str(path))
         return {}
     except ValueError:
-        _set_aside(path)
+        if keep:
+            _locked.add(str(path))
+        else:
+            _locked.discard(str(path))
+            _set_aside(path)
         return {}
+    _locked.discard(str(path))
     return data
 
 
 def _write(path: Path, data: dict):
+    if str(path) in _locked:
+        return
     temporary = path.with_suffix(".new")
     temporary.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     os.replace(temporary, path)
 
 
-def load_settings() -> dict:
+def load_settings(keep=False) -> dict:
     path = data_dir() / "settings.json"
-    data = _read(path)
+    data = _read(path, keep)
 
     def fits(key, value):
         if not isinstance(value, type(DEFAULTS.get(key, value))):
@@ -71,7 +88,10 @@ def load_settings() -> dict:
 
     good = {key: value for key, value in data.items() if fits(key, value)}
     if len(good) != len(data):
-        _set_aside(path)
+        if keep:
+            _locked.add(str(path))
+        else:
+            _set_aside(path)
     return {**DEFAULTS, **good}
 
 

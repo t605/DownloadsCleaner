@@ -138,22 +138,55 @@ def stream_hash(path: Path) -> str:
         return ""
 
 
+def extras_hash(path: Path) -> str:
+    """What the file holds besides picture and sound: "none", a fingerprint, or '' when it cannot be told."""
+    try:
+        with open_media(path) as container:
+            others = [s for s in container.streams if s.type in ("subtitle", "attachment")]
+            if not others:
+                return "none"
+            digest = hashlib.md5()
+            for stream in others:
+                digest.update(f"{stream.type}:{sorted(stream.metadata.items())}".encode("utf-8", "replace"))
+            subtitles = [s for s in others if s.type == "subtitle"]
+            if subtitles:
+                for packet in container.demux(subtitles):
+                    cancel.check()
+                    if packet.size:
+                        digest.update(bytes(packet))
+            return digest.hexdigest()
+    except Exception:
+        return ""
+
+
+GAP = 5.0  # seconds without any data in the middle of a stream
+
+
 def complete(path: Path, duration: float) -> bool:
-    """True when the picture and the sound really last as long as the file says (not cut off)."""
+    """True when the picture and the sound really last as long as the file says: not cut off,
+    no hole in the middle, no stretch of zeros left by an unfinished download. When in doubt, False."""
     try:
         with open_media(path) as container:
             streams = [s for s in container.streams if s.type in ("video", "audio")]
             wanted = [s.index for s in streams]  # read now: the streams close with the file
-            first, last = {}, {}
+            first, last, reached = {}, {}, {}
             for packet in container.demux(streams):
                 cancel.check()
                 if not packet.size or packet.pts is None:
                     continue
                 index, start = packet.stream.index, float(packet.pts * packet.time_base)
-                end = start + float((packet.duration or 0) * packet.time_base)
+                length = float((packet.duration or 0) * packet.time_base)
+                order = start if packet.dts is None else float(packet.dts * packet.time_base)
+                if order - reached.get(index, order) > GAP:
+                    return False
+                reached[index] = max(reached.get(index, order), order + length)
+                if packet.stream.type == "video" and packet.size > 16:
+                    data = bytes(packet)
+                    if data.count(0) == len(data):
+                        return False
                 first[index] = min(first.get(index, start), start)
-                last[index] = max(last.get(index, end), end)
+                last[index] = max(last.get(index, start + length), start + length)
     except Exception:
         return False
-    needed = duration - max(1.0, duration * 0.02)
+    needed = duration - max(1.0, min(2.0, duration * 0.02))
     return bool(wanted) and all(i in last and last[i] - first[i] >= needed for i in wanted)

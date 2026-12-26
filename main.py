@@ -85,7 +85,9 @@ def run_setup(uninstall: bool) -> int:
     theme.apply(app)
     window = SetupWindow(uninstall)
     window.show()
-    return app.exec()
+    result = app.exec()
+    window.finish()
+    return result
 
 
 def main() -> int:

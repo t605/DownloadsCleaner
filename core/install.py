@@ -88,9 +88,10 @@ def install(source: Path, run=powershell, add_entry=register) -> Path:
 
 
 def delete_later(exe: Path):
-    """A running program cannot delete itself: a hidden command tries for half a minute after we close."""
+    """A running program cannot delete itself: a hidden command keeps trying for about ten minutes,
+    in case the program is also open in another window."""
     wait = f'"{system32() / "PING.EXE"}" 127.0.0.1 -n 2 >nul'
-    command = (f'for /l %i in (1,1,30) do @(if exist "{exe}" ({wait} & del /f /q "{exe}" 2>nul))'
+    command = (f'for /l %i in (1,1,600) do @(if exist "{exe}" ({wait} & del /f /q "{exe}" 2>nul))'
                f' & rmdir "{exe.parent}"')
     shell = system32() / "cmd.exe"
     subprocess.Popen(f'"{shell}" /s /c "{command}"', creationflags=NO_WINDOW if sys.platform == "win32" else 0,

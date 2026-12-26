@@ -19,16 +19,25 @@ class Removal:
         return not self.remove.gone and (not self.keep.gone or self.keep.moved)
 
 
-def title_key(item) -> str:
-    text = re.sub(r"\s*\(\d{1,2}\)$", "", names.clean_stem(item.path.stem))
-    text = re.sub(r"(?i)\b(?:копия|copy|2160p?|1440p?|1080p?|720p?|480p?|360p?|240p?|hd|sd)\b", " ", text)
-    return " ".join(re.findall(r"\w+", names.norm(text)))
+QUALITY = re.compile(r"(?i)\b(?:копия|copy|2160p|1440p|1080p|720p|480p|360p|240p|hd|sd)\b")
+
+
+def plain_stem(item) -> str:
+    """The name without quality tags; a "(2)" that stood before "720p" is then at the end."""
+    text = QUALITY.sub(" ", names.clean_stem(item.path.stem))
+    return " ".join(re.sub(r"[\[(]\s*[\])]", " ", text).split())
 
 
 def copy_mark(item) -> str:
     """The "(2)" at the end of a name. No mark and "(1)" are what a browser gives a second download."""
-    mark = re.search(r"\((\d{1,2})\)$", item.path.stem)
+    mark = re.search(r"\((\d{1,3})\)$", plain_stem(item))
     return mark.group(1) if mark else "1"
+
+
+def title_key(item) -> str:
+    """Only spaces and ordinary punctuation are ignored: numbers and symbols tell lessons apart."""
+    text = re.sub(r"\s*\(\d{1,3}\)$", "", plain_stem(item))
+    return " ".join(re.sub(r"[\s._,;!()\[\]\-–—]+", " ", names.norm(text)).split())
 
 
 def similar_titles(a, b) -> bool:
@@ -99,7 +108,14 @@ def find(items, progress=None):
         if progress:
             progress(tr("Сравниваю: {name}", name=group[0].name), 0, 0)
         for same in _groups(group, lambda i: _cached(i, "streams", meta.stream_hash)):
-            add(same, tr("те же видео и звук"))
+            kinds = {}
+            for item in same:  # subtitles are part of what would be lost
+                kinds.setdefault(_cached(item, "extras", meta.extras_hash) or id(item), []).append(item)
+            for alike_in_all in kinds.values():
+                add(alike_in_all, tr("те же видео и звук"))
+            first = [members[0] for members in kinds.values()]
+            unclear.extend((first[0], other, tr("те же видео и звук, но разные субтитры или вложения"))
+                           for other in first[1:])
 
     # 3. one video in two qualities
     videos = sorted((i for i in videos if id(i) not in removed and i.cache["video"]["duration"]),
@@ -128,6 +144,8 @@ def find(items, progress=None):
                 unclear.append((a, b, tr("большее разрешение при меньшем размере")))
             elif not vsmall["audio"]:
                 unclear.append((a, b, tr("у меньшего файла нет звука")))
+            elif _cached(big, "extras", meta.extras_hash) not in ("none", _cached(small, "extras", meta.extras_hash)):
+                unclear.append((a, b, tr("те же видео и звук, но разные субтитры или вложения")))
             elif not _cached(small, "whole", lambda path: meta.complete(path, vsmall["duration"])):
                 unclear.append((a, b, tr("файл, который должен остаться, похоже обрывается раньше конца")))
             else:

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPlainTextEdit, QProgressBar, QPushButton, QStackedWidget, QTabWidget, QVBoxLayout,
                                QWidget)
 
@@ -104,7 +104,9 @@ class MainWindow(Backdrop):
         self.unticked, self.ticked = set(), set()
         self.setWindowTitle(tr("Очистка загрузок {version}", version=VERSION))
         self.resize(1180, 760)
-        self.cancel_note = None
+        self.stop_requested = False
+        self.locked = False  # the settings file exists but cannot be read: nothing is scanned
+        self.acting = False  # files are being changed in the window's own thread
         self._build()
         self._refresh()
         self._report_damaged()
@@ -257,7 +259,13 @@ class MainWindow(Backdrop):
         self.status.setText(text)
 
     def _report_damaged(self):
-        if "settings.json" in state.take_damaged():
+        found = state.take_damaged()
+        self.locked = state.is_locked("settings.json")
+        if self.locked:
+            self.warning.setText(tr("Файл настроек не удалось прочитать: возможно, он занят другой программой. "
+                                    "Пока он не прочитан, сканирование не запускается."))
+            self.warning.show()
+        elif "settings.json" in found:
             self.warning.setText(tr("Файл настроек был повреждён и сохранён как settings.json.bad. "
                                     "Проверьте «Настройки»: исключения могли потеряться."))
             self.warning.show()
@@ -307,12 +315,13 @@ class MainWindow(Backdrop):
     # ---------------- background work
 
     def busy(self) -> bool:
-        return self.worker is not None
+        return self.worker is not None or self.acting
 
     def _start(self, job, done, stopped=None):
         if self.busy():
             return
         cancel.clear()
+        self.stop_requested = False
         self.worker = Worker(job, self)
         self.worker.progress.connect(self._progress)
         self.on_done, self.on_stopped = done, stopped
@@ -343,6 +352,7 @@ class MainWindow(Backdrop):
 
     def stop(self):
         if self.busy():
+            self.stop_requested = True
             cancel.request()
             self.stop_button.setEnabled(False)
             self.say(tr("Останавливаю…"))
@@ -376,6 +386,14 @@ class MainWindow(Backdrop):
     # ---------------- scanning
 
     def start_scan(self):
+        if self.busy():  # F5 and Enter work from the keyboard even while something runs
+            return
+        if self.locked:
+            self.settings = state.load_settings()
+            self._report_damaged()
+            if self.locked:
+                self.say(self.warning.text(), True)
+                return
         folder = Path(self.folder_edit.text().strip())
         if not self.folder_edit.text().strip() or not folder.is_dir():
             self.say(tr("Папка не найдена. Нажмите «Выбрать папку…»."), True)
@@ -525,7 +543,7 @@ class MainWindow(Backdrop):
                 tr("сначала вкладка «Переименование»") if waits else \
                 tr("автор угадан по тексту, проверьте") if guess else \
                 tr("новая папка") if move.new_folder else ""
-            key = ("m", str(move.source))
+            key = self._move_key(move)
             ticked = not copy and (key in self.ticked or not (guess or waits) and key not in self.unticked)
             lines.append((move, [what, move.folder, note], ticked, "warn" if copy or waits or guess else ""))
         self.move_table.fill(lines)
@@ -542,12 +560,17 @@ class MainWindow(Backdrop):
         Rows the program itself shows without a tick are not the person's choice."""
         for table, key_of in ((self.rename_table, lambda i: ("r", id(i))),
                               (self.copy_table, lambda r: ("d", id(r.remove))),
-                              (self.move_table, lambda m: ("m", str(m.source))),
+                              (self.move_table, self._move_key),
                               (self.lost_table, lambda i: ("n", id(i)))):
             for row_key, ticked in table.changes():
                 key = key_of(row_key)
                 (self.ticked if ticked else self.unticked).add(key)
                 (self.unticked if ticked else self.ticked).discard(key)
+
+    @staticmethod
+    def _move_key(move):
+        """A file keeps its key when it gets a new name; a course folder is known by its path."""
+        return ("m", id(move.item) if move.item else str(move.source))
 
     def _counts(self):
         for table, control, text in ((self.rename_table, self.rename_button, tr("Подтвердить переименование")),
@@ -583,7 +606,10 @@ class MainWindow(Backdrop):
     # ---------------- the confirm buttons
 
     def _after_action(self, text):
-        state.remember(self.root, self.items)
+        try:
+            state.remember(self.root, self.items)
+        except OSError as error:  # a full disk: the tables must still show what really happened
+            text += " " + tr("Ошибка: {text}", text=str(error))
         self._refresh()
         skipped = len(self.journal.skipped())
         if skipped:
@@ -608,11 +634,29 @@ class MainWindow(Backdrop):
                 if removal.exact:
                     progress(tr("Сравниваю: {name}", name=removal.remove.name), number, len(chosen))
                     proven[id(removal)] = actions.same_bytes(removal)
+                cancel.check()
             return proven
 
         def done(proven):
-            count = sum(actions.remove(r, self.journal, self.trash, proven.get(id(r))) for r in chosen)
+            count = 0
+            self.acting = True  # one file at a time, so that "Stop" works between them
+            self._lock(True)
+            self.stop_button.setEnabled(not self.stop_requested)
+            self.stop_button.show()
+            try:
+                for removal in chosen:
+                    QApplication.processEvents()
+                    if self.stop_requested:
+                        break
+                    count += actions.remove(removal, self.journal, self.trash, proven.get(id(removal)))
+            finally:
+                self.acting = False
+                self.stop_button.hide()
+                self._lock(False)
+                cancel.clear()
             self._after_action(tr("Удалено в Корзину: {done}.", done=count))
+            if self.stop_requested:
+                self.say(tr("Остановлено. Удалено в Корзину: {done}.", done=count), True)
 
         self._start(job, done)
 
