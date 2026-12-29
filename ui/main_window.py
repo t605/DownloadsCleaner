@@ -509,8 +509,11 @@ class MainWindow(Backdrop):
     # ---------------- reading the videos themselves
 
     def _ask(self, text) -> bool:
-        answer = QMessageBox.question(self, tr("Очистка загрузок"), text)
-        return answer == QMessageBox.StandardButton.Yes
+        box = QMessageBox(QMessageBox.Icon.Question, tr("Очистка загрузок"), text, parent=self)
+        yes = box.addButton(tr("Скачать"), QMessageBox.ButtonRole.AcceptRole)  # our own words in all languages
+        box.addButton(tr("Не сейчас"), QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        return box.clickedButton() is yes
 
     def _taken(self, item):
         def taken(name):

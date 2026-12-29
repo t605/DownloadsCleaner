@@ -96,6 +96,8 @@ TABLE = {
     "Идёт работа. Дождитесь окончания или нажмите «Остановить».": (
         "Still working. Wait until it finishes, or press “Stop”.", "העבודה נמשכת. חכו לסיום או לחצו על «עצירה»."),
     "Остановить": ("Stop", "עצירה"),
+    "Скачать": ("Download", "להוריד"),
+    "Не сейчас": ("Not now", "לא עכשיו"),
     "Прочитать названия из видео": ("Read names from the videos", "קריאת שמות מתוך הסרטונים"),
     "Для чтения видео нужно один раз скачать модели распознавания (около 490 МБ). Ваши файлы никуда не отправляются. Скачать?": (
         "Reading videos needs the recognition models, downloaded once (about 490 MB). Your files are not sent anywhere. Download?",
