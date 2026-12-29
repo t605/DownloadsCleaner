@@ -29,6 +29,56 @@ def video(path: Path, seconds=2, width=160, height=120, audio=True, shade=60, ti
             container.mux(sound.encode())
 
 
+_app = None
+
+
+def slide_video(path: Path, lines, seconds=4, width=1280, height=720):
+    """A video that shows a title slide: the first line large, the others smaller."""
+    import av
+    from PySide6.QtGui import QColor, QFont, QImage, QPainter
+    from PySide6.QtWidgets import QApplication
+
+    global _app
+    _app = QApplication.instance() or QApplication([])  # needed to draw letters
+    image = QImage(width, height, QImage.Format.Format_Grayscale8)
+    image.fill(QColor("#101830"))
+    painter = QPainter(image)
+    painter.setPen(QColor("white"))
+    top = height // 3
+    for number, line in enumerate(lines):
+        font = QFont("Arial")
+        font.setPixelSize(height // 12 if number == 0 else height // 22)
+        painter.setFont(font)
+        painter.drawText(width // 12, top, line)
+        top += height // 6
+    painter.end()
+    data, stride = bytes(image.constBits()), image.bytesPerLine()
+    with av.open(str(path), "w") as container:
+        stream = container.add_stream("mpeg4", rate=10)
+        context = stream.codec_context
+        context.width, context.height, context.pix_fmt, context.bit_rate = width, height, "yuv420p", 4_000_000
+        for _ in range(int(seconds * 10)):
+            frame = av.VideoFrame(width, height, "gray")
+            plane = frame.planes[0]
+            rows = b"".join(data[y * stride:y * stride + width].ljust(plane.line_size, b"\0") for y in range(height))
+            plane.update(rows)
+            container.mux(stream.encode(frame.reformat(format="yuv420p")))
+        container.mux(stream.encode())
+
+
+def sound_video(sound: Path, path: Path):
+    """An .mp4 with the sound of the given recording (made by the checks, so it is trusted)."""
+    import av
+
+    with av.open(str(sound)) as source, av.open(str(path), "w") as container:
+        stream = container.add_stream("aac", rate=16000, layout="mono")
+        resampler = av.AudioResampler(format="fltp", layout="mono", rate=16000)
+        for frame in source.decode(audio=0):
+            for piece in resampler.resample(frame):
+                container.mux(stream.encode(piece))
+        container.mux(stream.encode())
+
+
 def pdf(path: Path, author="", title="", text="Sample page"):
     from pypdf import PdfWriter
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject

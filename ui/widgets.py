@@ -64,6 +64,13 @@ class CheckTable(QTableWidget):
         self._filling = False
         self.changed.emit()
 
+    def hint(self, line, text):
+        """A longer tooltip for a row. Setting it must not count as typing into the table."""
+        self._filling = True
+        for column in range(self.offset, self.columnCount()):
+            self.item(line, column).setToolTip(text)
+        self._filling = False
+
     def keyPressEvent(self, event):
         line = self.currentRow()
         if self.checkable and event.key() == Qt.Key.Key_Space and line >= 0:

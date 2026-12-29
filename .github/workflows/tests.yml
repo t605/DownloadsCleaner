@@ -33,11 +33,16 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
       - run: python -m pip install -r requirements.txt
+      - name: Text recognition files (checked by their fingerprints)
+        shell: bash
+        run: |
+          echo "DOWNLOADS_CLEANER_MODELS=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
+          DOWNLOADS_CLEANER_MODELS="$RUNNER_TEMP/models" python -c "from core import models; models.download(speech=False)"
       - name: Run all tests
         run: python -W error::DeprecationWarning -m unittest discover -v -s tests -t .
 
   windows-program:
-    name: Tests A-14 and A-15 (build, self check, install, remove)
+    name: Tests A-14, A-15, A-17 (build, install, read a video)
     runs-on: windows-latest
     needs: tests
     timeout-minutes: 25
@@ -55,7 +60,8 @@ jobs:
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name DownloadsCleaner `
             --icon assets\app.ico --add-data 'assets\logo.ico;assets' --add-data 'assets\app.ico;assets' `
             --add-data 'LICENSE;.' --add-data 'THIRD-PARTY-NOTICES.txt;.' --add-data 'licenses;licenses' `
-            --collect-all av main.py
+            --collect-all av --collect-binaries tesserocr --collect-binaries ctranslate2 `
+            --collect-data faster_whisper --exclude-module onnxruntime main.py
           if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed' }
           $run = Start-Process dist\DownloadsCleaner.exe -ArgumentList '--selftest' -PassThru
           $null = $run.Handle
@@ -64,6 +70,33 @@ jobs:
             Get-Content "$env:LOCALAPPDATA\DownloadsCleaner\selftest.txt" -ErrorAction SilentlyContinue
             throw "Self check failed: $($run.ExitCode)"
           }
+      - name: A-17 the built program reads a video for real (downloads the models)
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $voice.SetOutputToWaveFile("$env:RUNNER_TEMP\speech.wav")
+          foreach ($i in 1..8) { $voice.Speak('Today we talk about a healthy back and simple exercises for the neck.') }
+          $voice.Dispose()
+          $env:DOWNLOADS_CLEANER_SPEECH_SAMPLE = "$env:RUNNER_TEMP\speech.wav"
+          $env:DOWNLOADS_CLEANER_MODELS = "$env:RUNNER_TEMP\models"
+          $env:DOWNLOADS_CLEANER_REPORT = "$env:RUNNER_TEMP\read.txt"
+          $run = Start-Process dist\DownloadsCleaner.exe -ArgumentList '--selftest', '--with-models' -PassThru
+          $null = $run.Handle
+          if (-not $run.WaitForExit(900000)) { $run.Kill(); throw 'Reading the video did not finish' }
+          if ($run.ExitCode -ne 0) {
+            Get-Content "$env:LOCALAPPDATA\DownloadsCleaner\selftest.txt" -ErrorAction SilentlyContinue
+            throw "Reading the video failed: $($run.ExitCode)"
+          }
+          $size = [math]::Round((Get-Item dist\DownloadsCleaner.exe).Length / 1MB)
+          $models = [math]::Round((Get-ChildItem -Recurse $env:DOWNLOADS_CLEANER_MODELS |
+            Measure-Object Length -Sum).Sum / 1MB)
+          Write-Host "program: $size MB, models: $models MB"
+          Get-Content "$env:RUNNER_TEMP\read.txt" -Encoding utf8
+          if (-not (Select-String -Path "$env:RUNNER_TEMP\read.txt" -Pattern 'healthy|exercise' -Quiet)) {
+            throw 'The speech was not recognised'
+          }
+
       - name: A-15 install, start and remove the Setup file
         shell: pwsh
         run: |

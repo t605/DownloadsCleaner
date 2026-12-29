@@ -30,6 +30,8 @@ class Item:
     note: str = ""
     guess: bool = False             # the program is not sure: the row starts without a tick
     unclear: bool = False           # the name says nothing: no new name is offered, the person types it
+    heard: str = ""                 # what was read from the video itself
+    seen: bool = False              # the video itself has been read
     gone: bool = False              # deleted or moved away
     moved: bool = False             # gone from the top level, but still on the disk at .path
     cache: dict = field(default_factory=dict)
@@ -100,6 +102,19 @@ def _signed_files(folder: str, author: str) -> bool:
                        and kind_of(Path(e.name)) != "other" for e in entries)
     except OSError:
         return False
+
+
+def filed(folder: Path):
+    """Files that already lie in the subfolders. They are only read, to find exact copies at the top."""
+    from . import onkey  # onkey imports this module
+    for relative, size in onkey.walk(folder, []):
+        if "/" in relative:
+            path = Path(folder) / relative
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            yield Item(path, size, stat.st_mtime, stat.st_ctime, kind_of(path), gone=True, moved=True)
 
 
 def scan(folder: Path, patterns, processed: dict, progress=None):

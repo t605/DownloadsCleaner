@@ -8,8 +8,37 @@ from . import meta, samples
 from .recycle import to_recycle_bin
 
 
+def read_video(folder: Path):
+    """Downloads the models and reads a made-up title slide (and speech.wav, if given) for real."""
+    import time
+
+    from . import content, models
+    started = time.monotonic()
+    models.download()
+    downloaded = time.monotonic()
+    reader = content.Reader()
+    samples.slide_video(folder / "slide.mp4", ["Здоровая спина без боли", "Спикер: Мария Крылова"])
+    found = content.from_screen(reader.screen(folder / "slide.mp4", 4.0), {})
+    assert found[0] == "Здоровая спина без боли" and found[1] == "Мария Крылова", f"text recognition: {found}"
+    read = time.monotonic()
+    spoken = os.environ.get("DOWNLOADS_CLEANER_SPEECH_SAMPLE")
+    heard = ""
+    if spoken:
+        samples.sound_video(Path(spoken), folder / "talk.mp4")
+        heard = reader.speech(folder / "talk.mp4", 0, 60)
+    listened = time.monotonic()
+    report = os.environ.get("DOWNLOADS_CLEANER_REPORT")
+    if report:
+        Path(report).write_text(
+            f"models downloaded in {downloaded - started:.0f} s\n"
+            f"pictures read in {read - downloaded:.1f} s\n"
+            f"sound read in {listened - read:.1f} s: {heard!r}\n", encoding="utf-8")
+
+
 def run():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    if sys.platform == "win32":  # the window-less mode brings no fonts of its own
+        os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
     from PySide6.QtWidgets import QApplication
 
     from ui import theme
@@ -26,6 +55,12 @@ def run():
             assert info["width"] and info["audio"], "video library does not work"
             assert meta.stream_hash(folder / "a.mp4"), "cannot read video streams"
             assert meta.pdf_info(folder / "a.pdf")["author"] == "Ivan Petrov", "PDF library does not work"
+            import ctranslate2  # reading videos: the engines must be inside the built program
+            import faster_whisper
+            import tesserocr
+            assert ctranslate2.__version__ and faster_whisper.__version__ and tesserocr.tesseract_version()
+            if "--with-models" in sys.argv:
+                read_video(folder)
             if sys.platform == "win32":  # deleting must really go through the Recycle Bin call
                 (folder / "selftest-recycle.txt").write_text("test", encoding="utf-8")
                 to_recycle_bin(folder / "selftest-recycle.txt")
