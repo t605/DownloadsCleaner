@@ -165,7 +165,7 @@ def is_meaningless(stem: str) -> bool:
     if re.fullmatch(r"(?:vid|img|video|document|doc|file|download|scan|telegram|photo)?[\s_\-]*[\d\-_ .()]*", text, re.I):
         return True
     # "webinar 2846281": a service word and a long number; "Вебинар 3" is left alone
-    service = re.fullmatch(r"(?:webinar|вебинар|recording|запись|zoom|meeting|meet|rec)[\s_\-]*([\d\-_ .()]*)", text, re.I)
+    service = re.fullmatch(r"(?:webinar|вебинар|vebinar|recording|запись|zapis|zoom|meeting|meet|rec)[\s_\-]*([\d\-_ .()]*)", text, re.I)
     if service and sum(c.isdigit() for c in service.group(1)) >= 5:
         return True
     if re.fullmatch(r"[0-9a-f\-]{16,}", text, re.I):

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .i18n import tr
-from . import cancel, meta, names
+from . import cancel, meta, names, translit
 from .paths import is_link
 
 TEMP_EXT = {".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload", ".aria2", ".ytdl", ".lnk"}
@@ -150,16 +150,41 @@ def scan(folder: Path, patterns, processed: dict, progress=None):
     return items, skipped, known
 
 
+def _russian_stem(item: Item):
+    """(the file name in Russian, where it came from) for a name typed in Latin letters."""
+    stem = names.clean_stem(item.path.stem)
+    if not translit.is_latin(stem) or names.is_meaningless(stem) and "_" not in item.path.stem:
+        return "", ""
+    inside = ""
+    if item.kind == "pdf":
+        info = meta.pdf_info(item.path)
+        inside = info["title"] + "\n" + info["text"]
+    russian, how = translit.russian_title(stem, inside)
+    return ("", "") if names.is_meaningless(russian) else (russian, how)
+
+
 def propose(item: Item, known: dict):
     item.proposed, item.author, item.note, item.guess = item.name, "", "", False
     item.unclear = False
     if item.kind == "other":
         return
+    russian, how = _russian_stem(item)  # "aptechka" -> "Аптечка"
+    stem = russian or item.path.stem
     if item.kind == "pdf":
-        author, title, note, item.guess = meta.pdf_author_title(item.path, known)
+        author, title, note, item.guess = meta.pdf_author_title(item.path, known, stem)
     else:
-        author, title = names.split_author_title(item.path.stem, "video", known)
+        author, title = names.split_author_title(stem, "video", known)
         note = tr("из имени файла") if author else ""
+    if russian:
+        title = title[:1].upper() + title[1:]  # "Крылова массаж" -> "Крылова. Массаж"
+        changed = tr("название из текста файла, проверьте") if how == "text" \
+            else tr("название переведено из латиницы, проверьте")
+        note = f"{note or tr('автор не найден')}; {changed}"
+        item.guess = item.guess or how == "letters"
+        if not author:
+            item.note, item.guess = note, True
+            item.proposed = names.build_name(item.kind, "", title, item.path.suffix)
+            return
     if not author:
         item.unclear = item.kind == "video" and names.is_meaningless(names.clean_stem(item.path.stem))
         item.note = tr("имя непонятное, впишите сами") if item.unclear else tr("автор не найден")

@@ -66,7 +66,7 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.3.0 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.3.1 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
@@ -232,6 +232,12 @@ for what it can and cannot find there. When a name says nothing and nothing was 
 stays empty and the note says so.
 
 ## What is new
+
+**1.3.1**
+
+- Russian titles typed in Latin letters are offered in Russian (`aptechka` becomes `Аптечка`, `dyhanie i son`
+  becomes `Дыхание и сон`): from the words inside the file where they are found, otherwise from a Russian word
+  list. English titles are kept. A name made from the letters alone is not ticked.
 
 **1.3.0**
 

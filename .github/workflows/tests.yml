@@ -61,7 +61,8 @@ jobs:
             --icon assets\app.ico --add-data 'assets\logo.ico;assets' --add-data 'assets\app.ico;assets' `
             --add-data 'LICENSE;.' --add-data 'THIRD-PARTY-NOTICES.txt;.' --add-data 'licenses;licenses' `
             --collect-all av --collect-binaries tesserocr --collect-binaries ctranslate2 `
-            --collect-data faster_whisper --exclude-module onnxruntime main.py
+            --collect-data faster_whisper --exclude-module onnxruntime `
+            --add-data "$(python -c 'import wordfreq,os;print(os.path.dirname(wordfreq.__file__))')\data\large_ru.msgpack.gz;wordfreq/data" main.py
           if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed' }
           $run = Start-Process dist\DownloadsCleaner.exe -ArgumentList '--selftest' -PassThru
           $null = $run.Handle

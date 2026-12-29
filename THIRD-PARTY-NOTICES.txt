@@ -30,6 +30,10 @@ Tesseract OCR                Apache-2.0                                https://g
 Leptonica and image libraries inside tesserocr keep their own BSD-style licences.
 Downloaded on first use, not shipped: tessdata_fast (Apache-2.0),
                              Whisper models converted by Systran (MIT)
+wordfreq (code)              Apache-2.0                                https://github.com/rspeer/wordfreq
+wordfreq Russian word list   CC BY-SA 4.0 (data from Wikipedia, subtitles, news, books, web, Twitter, Reddit)
+ftfy, langcodes, locate, msgpack, regex
+                             Apache-2.0 / MIT / Apache-2.0 / Apache-2.0 / Apache-2.0
 Python (inside the .exe)     PSF License                               https://github.com/python/cpython
 PyInstaller bootloader       GPL-2.0 with an exception that allows     https://github.com/pyinstaller/pyinstaller
                              any licence for the built program
