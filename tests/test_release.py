@@ -87,6 +87,44 @@ class A04Rename(Windowed):
         self.assertTrue(self.item("Женская - комплекс.pdf").guess)
 
 
+class A04WebinarNames(Windowed):
+    def put(self, name):
+        samples.video(self.downloads / name, seconds=1, shade=sum(name.encode()) % 256)
+
+    def test_two_letter_surname_finds_its_folder(self):
+        (self.downloads / "Сергей Ли").mkdir()
+        self.put("Ли Вебинар 26.12 (2026.12.26 18 29).mp4")
+        self.scan()
+        item = self.item("Ли Вебинар 26.12 (2026.12.26 18 29).mp4")
+        self.assertEqual((item.author, item.proposed), ("Ли", "Ли. Вебинар 26.12 (2026.12.26 18 29).mp4"))
+        self.window.do_rename()
+        self.window.do_move()
+        self.assertIn("Сергей Ли/Ли. Вебинар 26.12 (2026.12.26 18 29).mp4", self.files())
+
+    def test_the_particle_is_not_a_surname(self):
+        known = {"ли": "Ли", "сергей ли": "Сергей Ли"}
+        for stem in ("Стоит ли бояться", "ли вебинар", "Лимон и спина", "Ли2 запись"):
+            self.assertEqual(names.split_author_title(stem, "video", known)[0], "", stem)
+        self.assertEqual(names.split_author_title("Ли Можно ли бегать", "video", known), ("Ли", "Можно ли бегать"))
+        self.assertEqual(names.split_author_title("Ли Вебинар", "video", {})[0], "")
+
+    def test_number_only_webinar_waits_for_a_typed_name(self):
+        self.put("webinar 2846281.mp4")
+        self.scan()
+        rows = {row[0]: row[1:] for row in self.rows(self.window.rename_table)}
+        self.assertEqual(rows["webinar 2846281.mp4"], ["", "unclear name, type it in"])
+        self.assertFalse(self.ticked(self.window.rename_table, "webinar 2846281.mp4"))
+        self.typed("webinar 2846281.mp4", "Ли. Вебинар о спине")
+        self.window.do_rename()
+        self.assertIn("Ли. Вебинар о спине.mp4", self.files())
+
+    def test_short_numbers_and_words_are_still_names(self):
+        for stem in ("Вебинар 3", "Вебинар 26.12", "Запись о спине 2026", "Meeting 2"):
+            self.assertFalse(names.is_meaningless(stem), stem)
+        for stem in ("webinar 2846281", "Zoom 2026-12-26 18.29", "запись_20261226"):
+            self.assertTrue(names.is_meaningless(names.clean_stem(stem)), stem)
+
+
 class A05Duplicates(Windowed):
     def pair(self, left, right, seconds=9, **kwargs):
         """One 'video' in two qualities under the two names."""

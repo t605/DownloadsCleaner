@@ -22,7 +22,7 @@ Works offline and sends nothing anywhere. Built with Claude Code.
 - [Tests](#tests)
 - [Run from source and build](#run-from-source-and-build)
 - [What it cannot do](#what-it-cannot-do)
-- [What is new in 1.2.0](#what-is-new-in-120)
+- [What is new](#what-is-new)
 - [Licence](#licence)
 
 ## What it does
@@ -65,7 +65,7 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.2.0 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.2.1 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
@@ -104,7 +104,8 @@ then **Confirm copying**. Subfolders are copied too and the source is never chan
 1. The file name: `Author. Title`, `Author - Title`, `Title - Name Surname` or `Title (Name Surname)`.
    In a video name, a person's name before the first `. ` is the author.
 2. For a PDF, then its Author field and its first pages.
-3. The name of an author folder that already exists, found anywhere in the file name.
+3. The name of an author folder that already exists, found anywhere in the file name. A two-letter
+   surname counts only as the first word, capitalised.
 
 Guesses (an author read from the text of a PDF, or a single word that may be an adjective) are marked
 **check** and are not ticked.
@@ -203,9 +204,18 @@ linux/    the launcher for Linux
 ## What it cannot do
 
 It does not listen to speech or look at video frames. For a video named with random letters and digits, or
-transliterated, the author is usually not found: type the name yourself.
+transliterated, the author is usually not found: type the name yourself. When the name says nothing at all
+(like `webinar 2846281`), the **After** cell stays empty and the note says so.
 
-## What is new in 1.2.0
+## What is new
+
+**1.2.1**
+
+- Webinar recordings: a two-letter surname at the start of a name finds its author folder, and a name that
+  says nothing is marked for you to type instead of being offered unchanged.
+- Brackets at the end of a title are kept when the author is taken out of a file name.
+
+**1.2.0**
 
 - Safer duplicate search: titles must match exactly, a cut-off file is never the one that stays, exact
   copies and both files of a pair are checked again before deleting.

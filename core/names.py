@@ -134,8 +134,14 @@ def looks_like_person(text: str, known: dict, from_field: bool = False) -> bool:
     return from_field or any(norm(w) in FIRST_NAMES for w in plain)
 
 
-def find_known(text: str, known: dict) -> str:
-    """The author of an existing folder mentioned anywhere in the text."""
+def find_known(text: str, known: dict, first_word: bool = False) -> str:
+    """The author of an existing folder mentioned anywhere in the text.
+    first_word: the text is a file name, so a two-letter surname ("Ли", "Ян") counts when the name
+    starts with it, capitalised. Anywhere else it is more likely an ordinary word."""
+    if first_word:
+        start = re.match(r"\W*([^\W\d_]{2})(?![^\W_])", text.replace("_", " "))
+        if start and start.group(1)[0].isupper() and norm(start.group(1)) in known:
+            return known[norm(start.group(1))]
     haystack = " " + re.sub(r"[^\w]+", " ", norm(text.replace("_", " "))) + " "
     for key in sorted(known, key=len, reverse=True):
         needle = " " + re.sub(r"[^\w]+", " ", key).strip() + " "
@@ -157,6 +163,10 @@ def is_meaningless(stem: str) -> bool:
     """Hash, number or camera-style names that say nothing about the content."""
     text = stem.strip()
     if re.fullmatch(r"(?:vid|img|video|document|doc|file|download|scan|telegram|photo)?[\s_\-]*[\d\-_ .()]*", text, re.I):
+        return True
+    # "webinar 2846281": a service word and a long number; "Вебинар 3" is left alone
+    service = re.fullmatch(r"(?:webinar|вебинар|recording|запись|zoom|meeting|meet|rec)[\s_\-]*([\d\-_ .()]*)", text, re.I)
+    if service and sum(c.isdigit() for c in service.group(1)) >= 5:
         return True
     if re.fullmatch(r"[0-9a-f\-]{16,}", text, re.I):
         return True
@@ -195,10 +205,15 @@ def split_author_title(stem: str, kind: str, known: dict):
             if looks_like_person(right, known) and len(right.split()) >= 2:
                 return right.strip(), left.strip()
 
-    author = find_known(text, known)
+    author = find_known(text, known, first_word=True)
     if author:
         title = text
-        rest = re.sub(rf"(?i)(?<!\w){re.escape(author)}(?!\w)", "", text).strip(" .-,()")
+        if len(author) <= 2:  # only the leading word: "ли" may come again as an ordinary word
+            rest = re.sub(rf"(?i)^\W*{re.escape(author)}(?!\w)", "", text)
+        else:
+            rest = re.sub(rf"(?i)(?<!\w){re.escape(author)}(?!\w)", "", text)
+        # brackets stay unless nothing is left inside: "(2026.12.26 18 29)" is part of the title
+        rest = re.sub(r"\(\s*\)", "", rest).strip(" .-,")
         if rest != text and len(rest) > 3:
             title = re.sub(r"\s+", " ", rest)
         return author, title

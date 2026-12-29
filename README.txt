@@ -1,4 +1,4 @@
-﻿Downloads Cleaner (DownloadsCleaner), Version 1.2.0
+﻿Downloads Cleaner (DownloadsCleaner), Version 1.2.1
 Built with Claude Code.
 
 CONTENTS
@@ -31,7 +31,7 @@ Linux Mint: unpack DownloadsCleaner-Linux.tar.gz, open a terminal in the unpacke
   sudo apt install ./DownloadsCleaner-Setup.deb     (install, then open it from the menu)
   bash run.sh                                       (or run without installing)
 Linux Mint 21 or newer (Python 3.10 or newer).
-The Linux build of version 1.2.0 has not been tried by hand on a Linux computer yet.
+The Linux build of version 1.2.1 has not been tried by hand on a Linux computer yet.
 
 4. HOW TO USE
   1. Check the "Folder" field (on Windows it starts at D:\Downloads). "Choose folder..." picks another one.
@@ -60,6 +60,7 @@ Always skipped: Coursera files, exe, shortcuts, desktop.ini, hidden files, unfin
 6. WHAT IT CANNOT DO
 It does not listen to speech or look at video frames. For a video named with random letters and digits,
 or transliterated, the author is usually "not found": type the name yourself in the "After" column.
+A name made only of digits or a service word and a number stays empty there, marked "unclear name".
 Copies are searched only in the folder itself, not inside the author folders.
 
 7. FILES IN THIS PACKAGE

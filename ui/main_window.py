@@ -536,7 +536,8 @@ class MainWindow(Backdrop):
                 note, tone = tr("имя занято, будет пропущен"), "warn"
             ticked = changes and not copy and (("r", id(item)) in self.ticked
                                                or not item.guess and ("r", id(item)) not in self.unticked)
-            lines.append((item, [item.name, item.proposed, note], ticked, tone))
+            offered = "" if item.unclear and not changes else item.proposed  # not the same name again
+            lines.append((item, [item.name, offered, note], ticked, tone))
         self.rename_table.fill(lines)
 
         def where(item):
@@ -612,7 +613,7 @@ class MainWindow(Backdrop):
             item.proposed = item.name if new == item.name else new
             author = names.parse_final(item.proposed, item.kind, self.known)
             item.author = author if author and names.plausible_typed(author) else ""
-            item.guess = False
+            item.guess = item.unclear = False
             item.note = tr("исправлено вами") if item.author else tr("автор не найден")
             self.unticked.discard(("r", id(item)))
             self.ticked.add(("r", id(item)))
