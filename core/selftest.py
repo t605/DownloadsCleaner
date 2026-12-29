@@ -4,7 +4,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import meta, samples
+from . import meta, samples, translit
 from .recycle import to_recycle_bin
 
 
@@ -59,6 +59,7 @@ def run():
             import faster_whisper
             import tesserocr
             assert ctranslate2.__version__ and faster_whisper.__version__ and tesserocr.tesseract_version()
+            assert translit.russian_title("dyhanie i son")[0] == "Дыхание и сон", "the Russian word list is missing"
             if "--with-models" in sys.argv:
                 read_video(folder)
             if sys.platform == "win32":  # deleting must really go through the Recycle Bin call

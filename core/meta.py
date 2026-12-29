@@ -56,10 +56,11 @@ def pdf_info(path: Path) -> dict:
     return info
 
 
-def pdf_author_title(path: Path, known: dict):
+def pdf_author_title(path: Path, known: dict, stem: str = ""):
     """(author, title, note, guessed) for a PDF: the file name first, then its fields, then its first pages."""
-    stem = names.clean_stem(path.stem)
-    author, title = names.split_author_title(path.stem, "pdf", known)
+    stem = stem or path.stem  # the caller may give the name already turned into Russian
+    author, title = names.split_author_title(stem, "pdf", known)
+    stem = names.clean_stem(stem)
     if author:
         return author, title, tr("из имени файла"), False
     info = pdf_info(path)

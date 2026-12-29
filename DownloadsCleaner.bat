@@ -25,7 +25,7 @@ pause
 exit /b 1
 
 :packages
-"%PY%" -c "import PySide6, av, pypdf, tesserocr, faster_whisper" 2>nul
+"%PY%" -c "import PySide6, av, pypdf, tesserocr, faster_whisper, wordfreq" 2>nul
 if not errorlevel 1 goto ready
 echo Installing libraries. This takes a few minutes and needs internet...
 "%PY%" -m pip install -r requirements.txt

@@ -9,7 +9,7 @@ from . import cancel, meta, models, names
 from .i18n import tr
 from .paths import data_dir
 
-WEBINAR = re.compile(r"(?i)webinar|вебинар|zoom|recording|запись|meeting|gmt\d")
+WEBINAR = re.compile(r"(?i)webinar|вебинар|vebinar|zoom|recording|запись|meeting|gmt\d")
 PICTURE_SECONDS = (3, 20, 60, 180)
 PICTURE_PLACES = (0.25, 0.5)
 LISTEN = 60             # seconds of speech at the start, and at the end if needed
