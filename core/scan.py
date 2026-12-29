@@ -29,6 +29,9 @@ class Item:
     proposed: str = ""              # the new file name; equals the current one when nothing changes
     note: str = ""
     guess: bool = False             # the program is not sure: the row starts without a tick
+    unclear: bool = False           # the name says nothing: no new name is offered, the person types it
+    heard: str = ""                 # what was read from the video itself
+    seen: bool = False              # the video itself has been read
     gone: bool = False              # deleted or moved away
     moved: bool = False             # gone from the top level, but still on the disk at .path
     cache: dict = field(default_factory=dict)
@@ -101,6 +104,19 @@ def _signed_files(folder: str, author: str) -> bool:
         return False
 
 
+def filed(folder: Path):
+    """Files that already lie in the subfolders. They are only read, to find exact copies at the top."""
+    from . import onkey  # onkey imports this module
+    for relative, size in onkey.walk(folder, []):
+        if "/" in relative:
+            path = Path(folder) / relative
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            yield Item(path, size, stat.st_mtime, stat.st_ctime, kind_of(path), gone=True, moved=True)
+
+
 def scan(folder: Path, patterns, processed: dict, progress=None):
     """Returns (items, skipped names, known authors)."""
     folder = Path(folder)
@@ -136,6 +152,7 @@ def scan(folder: Path, patterns, processed: dict, progress=None):
 
 def propose(item: Item, known: dict):
     item.proposed, item.author, item.note, item.guess = item.name, "", "", False
+    item.unclear = False
     if item.kind == "other":
         return
     if item.kind == "pdf":
@@ -144,7 +161,8 @@ def propose(item: Item, known: dict):
         author, title = names.split_author_title(item.path.stem, "video", known)
         note = tr("из имени файла") if author else ""
     if not author:
-        item.note = tr("автор не найден")
+        item.unclear = item.kind == "video" and names.is_meaningless(names.clean_stem(item.path.stem))
+        item.note = tr("имя непонятное, впишите сами") if item.unclear else tr("автор не найден")
         return
     item.author, item.note = author, note
     if names.doubtful(author, known):

@@ -96,6 +96,28 @@ TABLE = {
     "Идёт работа. Дождитесь окончания или нажмите «Остановить».": (
         "Still working. Wait until it finishes, or press “Stop”.", "העבודה נמשכת. חכו לסיום או לחצו על «עצירה»."),
     "Остановить": ("Stop", "עצירה"),
+    "Скачать": ("Download", "להוריד"),
+    "Не сейчас": ("Not now", "לא עכשיו"),
+    "Прочитать названия из видео": ("Read names from the videos", "קריאת שמות מתוך הסרטונים"),
+    "Для чтения видео нужно один раз скачать модели распознавания (около 490 МБ). Ваши файлы никуда не отправляются. Скачать?": (
+        "Reading videos needs the recognition models, downloaded once (about 490 MB). Your files are not sent anywhere. Download?",
+        "לקריאת סרטונים צריך להוריד פעם אחת את מודלי הזיהוי (כ־490MB). הקבצים שלכם לא נשלחים לשום מקום. להוריד?"),
+    "Читаю видео: {name}": ("Reading the video: {name}", "קורא את הסרטון: {name}"),
+    "Скачиваю: {name}": ("Downloading: {name}", "מוריד: {name}"),
+    "скачанный файл не совпал с ожидаемым: {name}": ("the downloaded file is not the expected one: {name}",
+                                                     "הקובץ שהורד אינו הקובץ הצפוי: {name}"),
+    "Названия найдены: {count} из {total}. Проверьте их и поставьте галочки.": (
+        "Names found: {count} of {total}. Check them and tick the ones to rename.",
+        "נמצאו שמות: {count} מתוך {total}. בדקו אותם וסמנו את אלה לשינוי."),
+    "из видео (текст на экране), проверьте": ("from the video (text on screen), check",
+                                               "מהסרטון (טקסט על המסך), לבדוק"),
+    "из видео (речь), проверьте": ("from the video (speech), check", "מהסרטון (דיבור), לבדוק"),
+    "в видео название не найдено": ("no title found in the video", "לא נמצאה כותרת בסרטון"),
+    "На экране: {text}": ("On screen: {text}", "על המסך: {text}"),
+    "Речь: {text}": ("Speech: {text}", "דיבור: {text}"),
+    "Прочитано из видео:": ("Read from the videos:", "נקרא מתוך הסרטונים:"),
+    "полная копия (md5) файла из папки": ("exact copy (md5) of a file in a folder",
+                                          "עותק זהה (md5) של קובץ בתיקייה"),
     "у меньшего файла меньше звуковых дорожек": ("the smaller file has fewer sound tracks",
                                                  "בקובץ הקטן יש פחות פסקולים"),
     "те же видео и звук, но разные субтитры или вложения": (
@@ -168,6 +190,7 @@ TABLE = {
     "видео": ("video", "סרטון"),
     "исправлено вами": ("edited by you", "תוקן על ידכם"),
     "автор не найден": ("author not found", "המחבר לא נמצא"),
+    "имя непонятное, впишите сами": ("unclear name, type it in", "השם לא ברור, הקלידו אותו"),
     " Пропущено всего: {skipped}, причины на вкладке «Итог».": (
         " Skipped in total: {skipped}, reasons on the “Summary” tab.",
         " דולגו בסך הכול: {skipped}, הסיבות בלשונית «סיכום»."),

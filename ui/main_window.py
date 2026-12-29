@@ -4,13 +4,14 @@ from pathlib import Path
 
 from PySide6.QtCore import QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QMessageBox, QCheckBox, QDialogButtonBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPlainTextEdit, QProgressBar, QPushButton, QStackedWidget, QTabWidget, QVBoxLayout,
                                QWidget)
 
 from core import i18n
 from core.i18n import tr
-from core import actions, cancel, dupes, folders, names, onkey, paths, scan, state
+from core import actions, cancel, content, dupes, folders, names, onkey, paths, scan, state
+from core import meta
 from core.journal import Journal
 from core.recycle import to_recycle_bin
 from core.version import VERSION
@@ -94,9 +95,13 @@ class SettingsDialog(GlassDialog):
 class MainWindow(Backdrop):
     language_changed = Signal()  # main.py then builds the window again
 
-    def __init__(self, trash=to_recycle_bin):
+    def __init__(self, trash=to_recycle_bin, reader=None, confirm=None, auto=False):
+        """auto: the program as the person starts it. It scans at once and reads the videos itself."""
         super().__init__()
+        self.auto = auto
         self.trash = trash
+        self.reader = reader or content.Reader()
+        self.confirm = confirm or self._ask
         self.settings = state.load_settings()
         apply_language(self.settings["language"])
         self.items, self.skipped, self.known, self.removals, self.unclear = [], [], {}, [], []
@@ -203,7 +208,8 @@ class MainWindow(Backdrop):
         self.rename_table = CheckTable([tr("Было"), tr("Станет (можно исправить)"), tr("Пометка")], [True, True, False], editable=1)
         self.rename_table.edited.connect(self.edit_name)
         self.rename_button = button(tr("Подтвердить переименование"), self.do_rename, primary=True)
-        self.tabs.addTab(self._tab(row(self.only_new, None), self.rename_table,
+        self.read_button = button(tr("Прочитать названия из видео"), self.read_videos)
+        self.tabs.addTab(self._tab(row(self.only_new, None, self.read_button), self.rename_table,
                                    row(None, self.rename_button)), tr("Переименование"))
 
         self.copy_table = CheckTable([tr("Удалить в Корзину"), tr("Оставить"), tr("Почему")], [True, True, False])
@@ -425,7 +431,7 @@ class MainWindow(Backdrop):
 
         def job(progress):
             items, skipped, known = scan.scan(folder, patterns, processed, progress)
-            removals, unclear = dupes.find(items, progress)
+            removals, unclear = dupes.find(items, progress, list(scan.filed(folder)))
             return items, skipped, known, removals, unclear
 
         def done(result):
@@ -438,11 +444,18 @@ class MainWindow(Backdrop):
             new = sum(1 for i in self.items if i.new)
             self.last_label.setText(tr("Прошлый запуск: {last}. Новых файлов: {new}.", last=last, new=new) if last
                                     else tr("Первый запуск для этой папки. Файлов: {new}.", new=new))
+            self._apply_read_before()
             self.say(tr("Проверьте таблицы. Ничего ещё не изменено."))
             self._report_damaged()
             self._refresh()
+            if self.auto:  # the names must be there without pressing anything else; nothing is renamed
+                self.read_videos(asked=False)
 
         self._start(job, done)
+
+    def scan_on_open(self):
+        if not self.locked and Path(self.folder_edit.text().strip()).is_dir():
+            self.start_scan()
 
     def _scan_disk(self, source):
         disk_text = self.disk_edit.text().strip()
@@ -493,6 +506,86 @@ class MainWindow(Backdrop):
 
         self._start(job, done)
 
+    # ---------------- reading the videos themselves
+
+    def _ask(self, text) -> bool:
+        box = QMessageBox(QMessageBox.Icon.Question, tr("Очистка загрузок"), text, parent=self)
+        yes = box.addButton(tr("Скачать"), QMessageBox.ButtonRole.AcceptRole)  # our own words in all languages
+        box.addButton(tr("Не сейчас"), QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        return box.clickedButton() is yes
+
+    def _taken(self, item):
+        def taken(name):
+            return any(other is not item and other.proposed.lower() == name.lower() for other in self.live()) \
+                or actions.taken(item.path, item.path.with_name(name))
+        return taken
+
+    def _apply_read_before(self):
+        cache = content.cached()
+        for item in self.items:
+            found = content.recall(cache, item) if content.wants_reading(item) else None
+            if found:
+                content.apply(item, found, self._taken(item))
+
+    def unread(self):
+        """Videos whose names say little and that have not been read yet."""
+        return [i for i in self.live() if content.wants_reading(i) and not i.seen]
+
+    def read_videos(self, *_, asked=True):
+        """asked: the button was pressed. Otherwise the scan goes on to read by itself."""
+        chosen = self.unread()
+        if self.busy() or not chosen:
+            return
+        download = self.reader.needs_download()
+        if download:
+            if not asked and self.settings["models_declined"]:  # "no" is remembered; the button asks again
+                return
+            answer = self.confirm(tr(
+                "Для чтения видео нужно один раз скачать модели распознавания (около 490 МБ). "
+                "Ваши файлы никуда не отправляются. Скачать?"))
+            self.settings["models_declined"] = not answer
+            state.save_settings(self.settings)
+            if not answer:
+                return
+        self._remember_ticks()
+        known, results = self.known, []
+
+        def job(progress):
+            if download:
+                self.reader.download(progress)
+            for number, item in enumerate(chosen):
+                progress(tr("Читаю видео: {name}", name=item.name), number, len(chosen))
+                try:
+                    duration = meta.video_info(item.path)["duration"]
+                    results.append((item, content.read(item.path, duration, self.reader, known), ""))
+                except (OSError, ValueError, RuntimeError) as error:  # one bad file does not stop the rest
+                    paths.log_error()
+                    results.append((item, None, str(error)))
+
+        def show():
+            found_count = 0
+            for item, found, error in results:
+                if found is None:
+                    item.note, item.heard = tr("не удалось прочитать файл"), error
+                    continue
+                content.keep(item, found)
+                content.apply(item, found, self._taken(item))
+                found_count += bool(found.title)
+            self._refresh()
+            return found_count
+
+        def done(_):
+            count = show()
+            self.say(tr("Названия найдены: {count} из {total}. Проверьте их и поставьте галочки.",
+                        count=count, total=len(chosen)))
+
+        def stopped():
+            show()  # what was already read is not thrown away
+            self.say(tr("Остановлено. Ничего не изменено."), True)
+
+        self._start(job, done, stopped)
+
     # ---------------- tables
 
     def live(self):
@@ -518,8 +611,8 @@ class MainWindow(Backdrop):
                             (self.lost_table, tr("Файлов без автора нет."))):
             table.empty = text
         media = [i for i in self.live() if i.kind != "other"]
-        shown = [i for i in media if (i.new or not self.only_new.isChecked())
-                 and (i.proposed != i.name or not i.author)]
+        shown = [i for i in media if (i.new or not self.only_new.isChecked() or content.wants_reading(i))
+                 and (i.proposed != i.name or not i.author or content.wants_reading(i))]
         targets = [i.proposed.lower() for i in shown if i.proposed != i.name
                    and not any(r.remove is i and r.pending for r in self.removals)]
         pending = [r for r in self.removals if r.pending]
@@ -536,8 +629,12 @@ class MainWindow(Backdrop):
                 note, tone = tr("имя занято, будет пропущен"), "warn"
             ticked = changes and not copy and (("r", id(item)) in self.ticked
                                                or not item.guess and ("r", id(item)) not in self.unticked)
-            lines.append((item, [item.name, item.proposed, note], ticked, tone))
+            offered = "" if item.unclear and not changes else item.proposed  # not the same name again
+            lines.append((item, [item.name, offered, note], ticked, tone))
         self.rename_table.fill(lines)
+        for line, item in enumerate(shown):
+            if item.heard:  # what was read from the video, to name it by hand if the guess is wrong
+                self.rename_table.hint(line, item.heard)
 
         def where(item):
             return f"{item.path.parent.name}{os.sep}{item.name}" if item.moved else item.name
@@ -589,6 +686,7 @@ class MainWindow(Backdrop):
         return ("m", id(move.item) if move.item else str(move.source))
 
     def _counts(self):
+        self.read_button.setEnabled(bool(self.unread()))
         for table, control, text in ((self.rename_table, self.rename_button, tr("Подтвердить переименование")),
                                      (self.copy_table, self.delete_button, tr("Подтвердить удаление")),
                                      (self.move_table, self.move_button, tr("Подтвердить раскладку")),
@@ -612,7 +710,7 @@ class MainWindow(Backdrop):
             item.proposed = item.name if new == item.name else new
             author = names.parse_final(item.proposed, item.kind, self.known)
             item.author = author if author and names.plausible_typed(author) else ""
-            item.guess = False
+            item.guess = item.unclear = False
             item.note = tr("исправлено вами") if item.author else tr("автор не найден")
             self.unticked.discard(("r", id(item)))
             self.ticked.add(("r", id(item)))
@@ -769,6 +867,11 @@ class MainWindow(Backdrop):
         if unclear:
             lines += ["", tr("Неясные копии, оставлены оба файла: {count}", count=len(unclear))]
             lines += [tr("  {a}  и  {b}: {why}", a=a.name, b=b.name, why=why) for a, b, why in unclear]
+        read = [i for i in self.live() if i.heard]
+        if read:
+            lines += ["", tr("Прочитано из видео:")]
+            for item in read:
+                lines += [f"  {i18n.isolate(item.name)}"] + [f"    {text}" for text in item.heard.split("\n")]
         lines += ["", tr("Не тронуто по правилам и исключениям: {count}", count=len(self.skipped))]
         lines += listed(self.skipped)
         lines += ["", tr("Журнал: {path}", path=journal.path if journal.results else tr("появится после первого действия"))]

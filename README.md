@@ -10,26 +10,27 @@ whatever is not on it yet.
 always means the Recycle Bin.
 
 Windows 10/11 and Linux Mint. Interface in **English** (default), **Russian** and **Hebrew** (right to left).
-Works offline and sends nothing anywhere. Built with Claude Code.
+Your files never leave the computer. Built with Claude Code.
 
 ![The Rename tab: the old name, the proposed name and a note for every file](docs/screenshots/rename.png)
 
 - [What it does](#what-it-does)
 - [Install](#install)
 - [How to use](#how-to-use)
+- [Read names from the videos](#read-names-from-the-videos)
 - [The rules it follows](#the-rules-it-follows)
 - [Languages](#languages)
 - [Tests](#tests)
 - [Run from source and build](#run-from-source-and-build)
 - [What it cannot do](#what-it-cannot-do)
-- [What is new in 1.2.0](#what-is-new-in-120)
+- [What is new](#what-is-new)
 - [Licence](#licence)
 
 ## What it does
 
 | Tab | What you see | What the Confirm button does |
 | --- | --- | --- |
-| **Rename** | *Before → After* for every file whose name can be improved. Any new name can be typed over. | Renames the ticked files. |
+| **Rename** | *Before → After* for every file whose name can be improved. Any new name can be typed over. A button reads the names from the videos themselves. | Renames the ticked files. |
 | **Copies** | Which file goes and which stays, and why. Unclear cases are listed separately. | Moves the ticked copies to the Recycle Bin. |
 | **By folders** | Which files and course folders go into which author folder. | Moves them. |
 | **No author** | Files with no known author. | Moves videos or PDFs into a separate folder. |
@@ -65,14 +66,15 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.2.0 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.3.0 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
 
 1. Check the **Folder** field. On Windows it starts at `D:\Downloads`, on Linux at your Downloads folder.
    **Choose folder…** picks another one.
-2. Press **Scan** (or Enter, or F5). Scanning changes nothing. **Stop** interrupts long work.
+2. The program scans the folder as soon as it opens (**Scan**, Enter or F5 scan again). Scanning changes
+   nothing. **Stop** interrupts long work, including the reading of the videos.
 3. **Copies** first: check what goes and what stays, untick what you want to keep, press
    **Confirm deletion**. If Windows asks to delete a file *permanently*, answer **No**.
 4. **Rename**: double-click a cell in the **After** column to correct a name. Write `Author. Title` for a
@@ -85,6 +87,25 @@ hand on a Linux computer yet.
 
 A row without a tick is one the program is not sure about: read the note next to it, then tick it yourself
 if it is right. In a table, the arrow keys move and Space ticks.
+
+### Read names from the videos
+
+When the program opens, it scans your folder by itself. For videos whose name says nothing
+(`webinar 2846281.mp4`) or is only a webinar label, it then reads the video (the **Read names from the videos**
+button on the Rename tab does the same after you pressed Stop or said no to the download). The program
+
+1. looks at a few pictures of the video and reads the text on them (Tesseract, Russian and English);
+2. if that gives no title or no author, listens to the first minute, and if still no title, to the last one
+   (Whisper, "small" model);
+3. puts the suggestion into the **After** column with a note saying where it came from. It is **not ticked**:
+   check it, correct it, then tick it. Hover over the row, or open the **Summary** tab, to see what was read.
+
+The first time, it downloads the models once (about 490 MB, from GitHub and Hugging Face). Everything is
+then done on your computer. **Stop** keeps what was already read, and a video is not read twice.
+
+It cannot understand a video. It takes the largest words on the screen, or spoken phrases such as
+"тема вебинара ...", "сегодня поговорим о ...", "меня зовут ...". Small or handwritten text, speech over
+music and titles that are never written or said are not found.
 
 ### Copy to an OnKey disk
 
@@ -104,7 +125,8 @@ then **Confirm copying**. Subfolders are copied too and the source is never chan
 1. The file name: `Author. Title`, `Author - Title`, `Title - Name Surname` or `Title (Name Surname)`.
    In a video name, a person's name before the first `. ` is the author.
 2. For a PDF, then its Author field and its first pages.
-3. The name of an author folder that already exists, found anywhere in the file name.
+3. The name of an author folder that already exists, found anywhere in the file name. A two-letter
+   surname counts only as the first word, capitalised.
 
 Guesses (an author read from the text of a PDF, or a single word that may be an adjective) are marked
 **check** and are not ticked.
@@ -117,7 +139,9 @@ Guesses (an author read from the text of a PDF, or a single word that may be an 
 | Same recording | Identical video and sound data, only the labels differ. With different subtitles or attachments both are kept. | The clearest, oldest name. |
 | Two qualities | Same title once quality and copy marks are removed, same length (within half a second), different resolution, the file that stays has sound, no fewer sound tracks, and is not cut off or holed. | **The smaller file**; the bigger one goes to the Recycle Bin. |
 
-Anything else is listed as unclear and left alone. Copies are searched at the top level of the folder.
+| Already filed | Same size and MD5 as a file in one of the subfolders. | The file in the subfolder; the top one goes to the Recycle Bin. |
+
+Anything else is listed as unclear and left alone. Only top-level files are ever offered for deletion.
 
 ### Sorting into folders
 
@@ -175,6 +199,7 @@ GitHub Actions runs them for every pull request.
 | A-14 | The `.exe` builds and passes its own check | Windows |
 | A-15 | The Setup file installs, starts and removes itself | Windows |
 | A-16 | The Linux package installs with `apt`, starts and is removed | Linux |
+| A-17 | The built program downloads the models and reads text and speech | Windows |
 
 ## Run from source and build
 
@@ -202,10 +227,26 @@ linux/    the launcher for Linux
 
 ## What it cannot do
 
-It does not listen to speech or look at video frames. For a video named with random letters and digits, or
-transliterated, the author is usually not found: type the name yourself.
+It does not understand videos or documents: see [Read names from the videos](#read-names-from-the-videos)
+for what it can and cannot find there. When a name says nothing and nothing was found, the **After** cell
+stays empty and the note says so.
 
-## What is new in 1.2.0
+## What is new
+
+**1.3.0**
+
+- The program scans your folder as soon as it opens. Nothing is changed without your confirm button.
+- **Read names from the videos:** text on the pictures and speech, on your computer, for videos with unclear
+  or webinar names.
+- A top-level file that is already in one of the folders (same MD5) is shown on the Copies tab.
+
+**1.2.1**
+
+- Webinar recordings: a two-letter surname at the start of a name finds its author folder, and a name that
+  says nothing is marked for you to type instead of being offered unchanged.
+- Brackets at the end of a title are kept when the author is taken out of a file name.
+
+**1.2.0**
 
 - Safer duplicate search: titles must match exactly, a cut-off file is never the one that stays, exact
   copies and both files of a pair are checked again before deleting.

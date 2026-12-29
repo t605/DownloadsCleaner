@@ -61,7 +61,7 @@ prepare() {
         cp "$HERE/requirements.txt" "$STAMP"
 }
 
-if ! cmp -s "$HERE/requirements.txt" "$STAMP" || ! "$VENV/bin/python" -I -c 'import PySide6.QtWidgets, av, pypdf, send2trash' >/dev/null 2>&1; then
+if ! cmp -s "$HERE/requirements.txt" "$STAMP" || ! "$VENV/bin/python" -I -c 'import PySide6.QtWidgets, av, pypdf, send2trash, tesserocr, faster_whisper' >/dev/null 2>&1; then
     rm -f "$STAMP"
     say "First start: preparing the program (needs internet, a few minutes)..." "Первый запуск: готовлю программу (нужен интернет, несколько минут)..." "הפעלה ראשונה: מכין את התוכנה (דרוש אינטרנט, כמה דקות)..."; echo
     if [ ! -t 0 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v zenity >/dev/null 2>&1; then

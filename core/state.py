@@ -19,7 +19,8 @@ def default_folder() -> str:
     return found or str(Path.home() / "Downloads")
 
 
-DEFAULTS = {"folder": default_folder(), "disk": "", "exclusions": [], "keep_in_root": [], "language": i18n.DEFAULT}
+DEFAULTS = {"folder": default_folder(), "disk": "", "exclusions": [], "keep_in_root": [], "language": i18n.DEFAULT,
+            "models_declined": False}
 
 
 _damaged = []

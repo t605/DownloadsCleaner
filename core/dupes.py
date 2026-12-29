@@ -74,8 +74,9 @@ def _groups(items, key):
     return [group for group in result.values() if len(group) > 1]
 
 
-def find(items, progress=None):
-    """Returns (removals, unclear) where unclear is a list of (item, item, why)."""
+def find(items, progress=None, filed=()):
+    """filed: files in the subfolders; a top-level file identical to one of them is a copy of it.
+    Returns (removals, unclear) where unclear is a list of (item, item, why)."""
     live = [i for i in items if not i.gone and i.size > 0]
     removals, unclear, removed = [], [], set()
 
@@ -85,8 +86,24 @@ def find(items, progress=None):
             removals.append(Removal(other, group[0], reason, exact))
             removed.add(id(other))
 
+    # 0. byte for byte the same as a file that already lies in a folder
+    sizes = {}
+    for other in filed:
+        if other.size:
+            sizes.setdefault(other.size, []).append(other)
+    for number, item in enumerate(live):
+        cancel.check()
+        for other in sizes.get(item.size, ()):
+            if progress:
+                progress(tr("Сравниваю: {name}", name=item.name), number, len(live))
+            mine = _cached(item, "md5", meta.md5)
+            if mine and _cached(other, "md5", meta.md5) == mine:
+                removals.append(Removal(item, other, tr("полная копия (md5) файла из папки"), True))
+                removed.add(id(item))
+                break
+
     # 1. byte for byte (md5 only for files of equal size)
-    for number, group in enumerate(_groups(live, lambda i: i.size)):
+    for number, group in enumerate(_groups([i for i in live if id(i) not in removed], lambda i: i.size)):
         if progress:
             progress(tr("Сравниваю: {name}", name=group[0].name), number, len(live))
         for same in _groups(group, lambda i: _cached(i, "md5", meta.md5)):

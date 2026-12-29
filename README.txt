@@ -1,4 +1,4 @@
-﻿Downloads Cleaner (DownloadsCleaner), Version 1.2.0
+﻿Downloads Cleaner (DownloadsCleaner), Version 1.3.0
 Built with Claude Code.
 
 CONTENTS
@@ -31,7 +31,7 @@ Linux Mint: unpack DownloadsCleaner-Linux.tar.gz, open a terminal in the unpacke
   sudo apt install ./DownloadsCleaner-Setup.deb     (install, then open it from the menu)
   bash run.sh                                       (or run without installing)
 Linux Mint 21 or newer (Python 3.10 or newer).
-The Linux build of version 1.2.0 has not been tried by hand on a Linux computer yet.
+The Linux build of version 1.3.0 has not been tried by hand on a Linux computer yet.
 
 4. HOW TO USE
   1. Check the "Folder" field (on Windows it starts at D:\Downloads). "Choose folder..." picks another one.
@@ -44,6 +44,12 @@ The Linux build of version 1.2.0 has not been tried by hand on a Linux computer 
   6. "No author" tab: use one of the two buttons to move these files into a separate folder.
      Until you press it, they stay where they are.
   7. "Summary" tab: what was done, what was skipped and why. "Open the log" lists every action.
+
+Reading the videos: when the program opens, it scans your folder by itself and, for videos with an unclear
+or webinar name, it looks at the text on the pictures and listens to the first and last minute. The first time it
+downloads the recognition models (about 490 MB); after that it works without internet. Every name it
+finds is a suggestion without a tick: check it, then tick it. The same can be started with the button
+"Read names from the videos" on the "Rename" tab.
 
 Copy to an OnKey disk: connect the disk, press "Copy to OnKey disk" at the top, choose the folder and the
 disk, press "Scan", then "Confirm copying". Files are only copied. Nothing on the disk is overwritten.
@@ -58,8 +64,10 @@ Always skipped: Coursera files, exe, shortcuts, desktop.ini, hidden files, unfin
   Linux: ~/.local/share/DownloadsCleaner
 
 6. WHAT IT CANNOT DO
-It does not listen to speech or look at video frames. For a video named with random letters and digits,
+It does not understand a video: it takes the largest words on the screen, or phrases such as
+"the topic of the webinar is ...". Handwriting, small text and unclear speech are not read. For a video named with random letters and digits,
 or transliterated, the author is usually "not found": type the name yourself in the "After" column.
+A name made only of digits or a service word and a number stays empty there, marked "unclear name".
 Copies are searched only in the folder itself, not inside the author folders.
 
 7. FILES IN THIS PACKAGE

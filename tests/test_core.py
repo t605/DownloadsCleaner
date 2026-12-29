@@ -64,7 +64,7 @@ class Folder(unittest.TestCase):
         self.assertEqual(self.item("Здоровая спина - Сергей Ли.pdf").proposed, "Сергей Ли - Здоровая спина.pdf")
         self.assertEqual(self.item("Луганский. Спина 360p.mp4").proposed, "Луганский. Спина.mp4")
         hashed = self.item("a81f3c9e0b7d4456.mp4")
-        self.assertEqual((hashed.proposed, hashed.note), (hashed.name, "автор не найден"))
+        self.assertEqual((hashed.proposed, hashed.note), (hashed.name, "имя непонятное, впишите сами"))
 
     def test_copies(self):
         removals, unclear = dupes.find(self.items)

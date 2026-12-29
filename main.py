@@ -37,7 +37,7 @@ def watch_errors():
 
 
 def run_gui() -> int:
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import Qt, QTimer
     from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
@@ -57,7 +57,7 @@ def run_gui() -> int:
     windows = []
 
     def open_window():
-        window = MainWindow()
+        window = MainWindow(auto=True)
         if windows:  # the language was changed: same place, new texts
             old = windows.pop()
             window.setGeometry(old.geometry())
@@ -66,6 +66,7 @@ def run_gui() -> int:
             old.deleteLater()
         else:
             window.show()
+            QTimer.singleShot(0, window.scan_on_open)
         windows.append(window)
         window.language_changed.connect(open_window, Qt.ConnectionType.QueuedConnection)
 
