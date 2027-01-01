@@ -1,4 +1,4 @@
-﻿Downloads Cleaner (DownloadsCleaner), Version 1.3.1
+﻿Downloads Cleaner (DownloadsCleaner), Version 1.4.0
 Built with Claude Code.
 
 CONTENTS
@@ -31,7 +31,7 @@ Linux Mint: unpack DownloadsCleaner-Linux.tar.gz, open a terminal in the unpacke
   sudo apt install ./DownloadsCleaner-Setup.deb     (install, then open it from the menu)
   bash run.sh                                       (or run without installing)
 Linux Mint 21 or newer (Python 3.10 or newer).
-The Linux build of version 1.3.1 has not been tried by hand on a Linux computer yet.
+The Linux build of version 1.4.0 has not been tried by hand on a Linux computer yet.
 
 4. HOW TO USE
   1. Check the "Folder" field (on Windows it starts at D:\Downloads). "Choose folder..." picks another one.
@@ -54,6 +54,11 @@ finds is a suggestion without a tick: check it, then tick it. The same can be st
 Russian names typed in Latin letters: "aptechka" is offered as "Аптечка", "dyhanie i son" as
 "Дыхание и сон". The words come from inside the file when they are there, otherwise the letters are turned
 back into Russian with the help of a word list. English titles are kept. Check, then tick.
+
+Select all / Deselect all: every list with ticks has this box above it. One click ticks the rows,
+the next click clears them, so picking one file out of many takes two or three clicks. It leaves alone
+rows that cannot be done (a file that already is on the disk, a copy that has to be handled first) and
+never touches the file that is kept on the Copies tab.
 
 Copy to an OnKey disk: connect the disk, press "Copy to OnKey disk" at the top, choose the folder and the
 disk, press "Scan", then "Confirm copying". Files are only copied. Nothing on the disk is overwritten.
