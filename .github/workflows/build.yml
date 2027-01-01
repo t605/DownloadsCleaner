@@ -1,0 +1,29 @@
+name: release build
+on:
+  push:
+    branches: [build-1.4.0]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Run build_release.ps1 (what build.bat runs)
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build_release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DownloadsCleaner-1.4.0
+          path: |
+            dist/release/DownloadsCleaner-Setup.exe
+            dist/release/DownloadsCleaner.zip
+            dist/DownloadsCleaner-Linux.tar.gz
+          if-no-files-found: error
+          retention-days: 90
