@@ -106,7 +106,7 @@ class MainWindow(Backdrop):
         apply_language(self.settings["language"])
         self.items, self.skipped, self.known, self.removals, self.unclear = [], [], {}, [], []
         self.tasks, self.root, self.disk_root, self.journal, self.worker = [], None, None, None, None
-        self.unticked, self.ticked = set(), set()
+        self.ticked = set()  # only what the person ticked: the program itself never ticks a box
         self.setWindowTitle(tr("Очистка загрузок {version}", version=VERSION))
         self.resize(1180, 760)
         self.stop_requested = False
@@ -203,7 +203,6 @@ class MainWindow(Backdrop):
         self.tabs = QTabWidget()
 
         self.only_new = QCheckBox(tr("Только новые с прошлого запуска"))
-        self.only_new.setChecked(True)
         self.only_new.toggled.connect(lambda _: self._show_again())
         self.rename_table = CheckTable([tr("Было"), tr("Станет (можно исправить)"), tr("Пометка")], [True, True, False], editable=1)
         self.rename_table.edited.connect(self.edit_name)
@@ -442,10 +441,7 @@ class MainWindow(Backdrop):
         def done(result):
             self.items, self.skipped, self.known, self.removals, self.unclear = result
             self.root, self.journal = folder, Journal()
-            self.unticked, self.ticked = set(), set()
-            self.only_new.blockSignals(True)
-            self.only_new.setChecked(bool(last))
-            self.only_new.blockSignals(False)
+            self.ticked = set()
             new = sum(1 for i in self.items if i.new)
             self.last_label.setText(tr("Прошлый запуск: {last}. Новых файлов: {new}.", last=last, new=new) if last
                                     else tr("Первый запуск для этой папки. Файлов: {new}.", new=new))
@@ -489,7 +485,7 @@ class MainWindow(Backdrop):
             labels = {"copy": tr("будет скопирован"), "present": tr("уже на диске"), "elsewhere": tr("уже на диске"),
                       "conflict": tr("пропуск"), "too_big": tr("пропуск"), "unreadable": tr("пропуск")}
             shown = [t for t in self.tasks if t.status != "present"]
-            self.disk_table.fill([(t, [t.relative, size_text(t.size), t.note or labels[t.status]], t.status == "copy",
+            self.disk_table.fill([(t, [t.relative, size_text(t.size), t.note or labels[t.status]], False,
                                    "good" if t.status == "copy" else "warn") for t in shown],
                                  lambda t: t.status == "copy")
             self.disk_table.empty = tr("Всё уже есть на диске.")
@@ -633,8 +629,7 @@ class MainWindow(Backdrop):
             elif changes and (targets.count(item.proposed.lower()) > 1
                               or actions.taken(item.path, item.path.with_name(item.proposed))):
                 note, tone = tr("имя занято, будет пропущен"), "warn"
-            ticked = changes and not copy and (("r", id(item)) in self.ticked
-                                               or not item.guess and ("r", id(item)) not in self.unticked)
+            ticked = changes and not copy and ("r", id(item)) in self.ticked
             offered = "" if item.unclear and not changes else item.proposed  # not the same name again
             lines.append((item, [item.name, offered, note], ticked, tone))
         self.rename_table.fill(lines, lambda i: i.proposed != i.name and id(i) not in copies)
@@ -647,7 +642,7 @@ class MainWindow(Backdrop):
 
         self.copy_table.fill([(r, [f"{r.remove.name}  ({size_text(r.remove.size)})",
                                    f"{where(r.keep)}  ({size_text(r.keep.size)})", r.reason],
-                               ("d", id(r.remove)) not in self.unticked, "") for r in pending])
+                               ("d", id(r.remove)) in self.ticked, "") for r in pending])
         self.unclear_table.fill([(None, [a.name, b.name, why], False, "warn")
                                  for a, b, why in self.unclear if not a.gone and not b.gone])
 
@@ -663,29 +658,26 @@ class MainWindow(Backdrop):
                 tr("автор угадан по тексту, проверьте") if guess else \
                 tr("новая папка") if move.new_folder else ""
             key = self._move_key(move)
-            ticked = not copy and (key in self.ticked or not (guess or waits) and key not in self.unticked)
+            ticked = not copy and key in self.ticked
             lines.append((move, [what, move.folder, note], ticked, "warn" if copy or waits or guess else ""))
         self.move_table.fill(lines, lambda m: m.item is None or id(m.item) not in copies)
 
         kept = [names.norm(p) for p in self.settings["keep_in_root"] if names.norm(p)]
         lost = [i for i in media if not i.author and not any(p in names.norm(i.name) for p in kept)]
         self.lost_table.fill([(i, [i.name, tr("видео") if i.kind == "video" else "PDF"],
-                               id(i) not in copies and ("n", id(i)) not in self.unticked, "") for i in lost],
+                               id(i) not in copies and ("n", id(i)) in self.ticked, "") for i in lost],
                              lambda i: id(i) not in copies)
         self._summary()
         self._counts()
 
     def _remember_ticks(self):
-        """So that the ticks a person changed stay changed after the tables are redrawn.
-        Rows the program itself shows without a tick are not the person's choice."""
+        """So that the ticks the person made stay after the tables are redrawn."""
         for table, key_of in ((self.rename_table, lambda i: ("r", id(i))),
                               (self.copy_table, lambda r: ("d", id(r.remove))),
                               (self.move_table, self._move_key),
                               (self.lost_table, lambda i: ("n", id(i)))):
             for row_key, ticked in table.changes():
-                key = key_of(row_key)
-                (self.ticked if ticked else self.unticked).add(key)
-                (self.unticked if ticked else self.ticked).discard(key)
+                (self.ticked.add if ticked else self.ticked.discard)(key_of(row_key))
 
     @staticmethod
     def _move_key(move):
@@ -719,8 +711,7 @@ class MainWindow(Backdrop):
             item.author = author if author and names.plausible_typed(author) else ""
             item.guess = item.unclear = False
             item.note = tr("исправлено вами") if item.author else tr("автор не найден")
-            self.unticked.discard(("r", id(item)))
-            self.ticked.add(("r", id(item)))
+            self.ticked.add(("r", id(item)))  # a name the person typed is their choice of this row
         # redraw after the editor has closed
         QTimer.singleShot(0, self._refresh)
 

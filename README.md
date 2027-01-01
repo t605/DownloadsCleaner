@@ -66,7 +66,7 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.4.0 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.4.1 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
@@ -75,20 +75,22 @@ hand on a Linux computer yet.
    **Choose folder…** picks another one.
 2. The program scans the folder as soon as it opens (**Scan**, Enter or F5 scan again). Scanning changes
    nothing. **Stop** interrupts long work, including the reading of the videos.
-   Every list with ticks has **Select all / Deselect all** above it: to act on one file only, clear all
-   and tick that one.
-3. **Copies** first: check what goes and what stays, untick what you want to keep, press
+   **No box is ticked by the program**: tick the rows you want. **Select all / Deselect all** above every
+   list ticks or clears them all at once. It also ticks the rows marked **check**, so read the notes first.
+   **Only new since the last run** is off too: tick it to see only the new files.
+3. **Copies** first: check what goes and what stays, tick what you want to delete, press
    **Confirm deletion**. If Windows asks to delete a file *permanently*, answer **No**.
-4. **Rename**: double-click a cell in the **After** column to correct a name. Write `Author. Title` for a
+4. **Rename**: tick the rows to rename. Double-click a cell in the **After** column to correct a name
+   (a row you typed yourself is ticked). Write `Author. Title` for a
    video or `Author - Title` for a PDF. Press **Confirm renaming**.
-5. **By folders**: check the folders, press **Confirm sorting**. A file that is still waiting for its new
-   name is not ticked: rename it first.
+5. **By folders**: check the folders, tick the rows, press **Confirm sorting**. For a file marked
+   "rename it first", use the **Rename** tab before you move it.
 6. **No author**: **Videos → "Под вопросом"** or **PDF → "Книги для сортировки"**. These two folder names
    are Russian in every language, so that a second set of folders is never created.
 7. **Summary**: what was done and what was skipped. **Open the log** shows every action.
 
-A row without a tick is one the program is not sure about: read the note next to it, then tick it yourself
-if it is right. In a table, the arrow keys move and Space ticks.
+The note next to a row says what the program is not sure about. In a table, the arrow keys move and Space
+ticks.
 
 ### Read names from the videos
 
@@ -99,7 +101,7 @@ button on the Rename tab does the same after you pressed Stop or said no to the 
 1. looks at a few pictures of the video and reads the text on them (Tesseract, Russian and English);
 2. if that gives no title or no author, listens to the first minute, and if still no title, to the last one
    (Whisper, "small" model);
-3. puts the suggestion into the **After** column with a note saying where it came from. It is **not ticked**:
+3. puts the suggestion into the **After** column with a note saying where it came from:
    check it, correct it, then tick it. Hover over the row, or open the **Summary** tab, to see what was read.
 
 The first time, it downloads the models once (about 490 MB, from GitHub and Hugging Face). Everything is
@@ -131,7 +133,7 @@ then **Confirm copying**. Subfolders are copied too and the source is never chan
    surname counts only as the first word, capitalised.
 
 Guesses (an author read from the text of a PDF, or a single word that may be an adjective) are marked
-**check** and are not ticked.
+**check**.
 
 ### When a file counts as a copy
 
@@ -234,6 +236,11 @@ for what it can and cannot find there. When a name says nothing and nothing was 
 stays empty and the note says so.
 
 ## What is new
+
+**1.4.1**
+
+- Every box starts unticked, on every tab: the program only suggests, you tick. This includes **Only new
+  since the last run**.
 
 **1.4.0**
 

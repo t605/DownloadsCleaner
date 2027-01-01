@@ -41,6 +41,19 @@ def dispose(window):
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
+def tick_sure(window):
+    """Ticks what a person would: the rows the program is sure about. The program ticks nothing
+    itself, so a test of the buttons has to do it."""
+    for table in (window.rename_table, window.copy_table, window.move_table, window.lost_table,
+                  window.disk_table):
+        for line, key in enumerate(table._keys):
+            item = getattr(key, "item", None)
+            unsure = table is window.rename_table and key.guess or table is window.move_table and \
+                item is not None and (item.guess or item.proposed != item.name)
+            if table._selectable[line] and not unsure:
+                table.item(line, 0).setCheckState(Qt.CheckState.Checked)
+
+
 def snapshot(folder: Path) -> dict:
     """Every file and folder below, with size and date: equal snapshots mean nothing was touched."""
     result = {}
@@ -101,10 +114,17 @@ class Windowed(Temporary):
             self.app.processEvents()
             time.sleep(0.005)
 
-    def scan(self, window=None):
+    def scan(self, window=None, ticks=True):
+        """ticks: then tick what a person would: the rows the program is sure about. Nothing is ticked
+        by the program itself, so a test of the buttons has to do it."""
         window = window or self.window
         window.start_scan()
         self.wait(window)
+        if ticks:
+            self.tick_sure(window)
+
+    def tick_sure(self, window=None):
+        tick_sure(window or self.window)
 
     def delete(self):
         self.window.do_delete()
