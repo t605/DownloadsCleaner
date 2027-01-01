@@ -9,12 +9,15 @@ set "PY=%VENV%\Scripts\python.exe"
 if not exist "%DATA%" mkdir "%DATA%"
 
 if not exist "%PY%" goto find
-"%PY%" -c "pass" 2>nul
+"%PY%" -c "import sys; sys.exit(sys.version_info >= (3, 15))" 2>nul
 if not errorlevel 1 goto packages
 rmdir /s /q "%VENV%"
 
 :find
 echo Creating a private Python environment...
+rem the newest Python may be too new for the libraries: the versions that work are tried first
+for %%V in (3.14 3.13 3.12 3.11 3.10) do if not exist "%PY%" py -%%V -m venv "%VENV%" 2>nul
+if exist "%PY%" goto packages
 py -3 -m venv "%VENV%" 2>nul
 if exist "%PY%" goto packages
 python -m venv "%VENV%" 2>nul
@@ -39,5 +42,6 @@ exit /b 0
 :failed
 echo.
 echo Could not install the libraries. Check the internet connection and run this file again.
+echo With Python 3.15 or newer, install Python 3.14 from https://www.python.org/downloads/ first.
 pause
 exit /b 1
