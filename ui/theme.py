@@ -38,6 +38,7 @@ QTableCornerButton::section {{ background: transparent; border: none; }}
 QTableView::indicator, QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 5px;
     border: 1px solid rgba(255,255,255,0.55); background: {CONTROL}; }}
 QTableView::indicator:checked, QCheckBox::indicator:checked {{ background: {ACCENT}; border: 1px solid white; }}
+QCheckBox::indicator:indeterminate {{ background: rgba(139,92,246,0.55); border: 1px solid white; }}
 QTabWidget::pane {{ border: none; }}
 QTabBar {{ background: transparent; }}
 QTabBar::tab {{ background: {CONTROL}; border: 1px solid rgba(255,255,255,0.13); border-radius: 16px; padding: 7px 18px;

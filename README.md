@@ -66,7 +66,7 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.3.1 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.4.0 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
@@ -75,6 +75,8 @@ hand on a Linux computer yet.
    **Choose folder…** picks another one.
 2. The program scans the folder as soon as it opens (**Scan**, Enter or F5 scan again). Scanning changes
    nothing. **Stop** interrupts long work, including the reading of the videos.
+   Every list with ticks has **Select all / Deselect all** above it: to act on one file only, clear all
+   and tick that one.
 3. **Copies** first: check what goes and what stays, untick what you want to keep, press
    **Confirm deletion**. If Windows asks to delete a file *permanently*, answer **No**.
 4. **Rename**: double-click a cell in the **After** column to correct a name. Write `Author. Title` for a
@@ -232,6 +234,10 @@ for what it can and cannot find there. When a name says nothing and nothing was 
 stays empty and the note says so.
 
 ## What is new
+
+**1.4.0**
+
+- **Select all / Deselect all** above every list with ticks, so that picking one file out of many is quick.
 
 **1.3.1**
 

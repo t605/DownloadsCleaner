@@ -209,7 +209,8 @@ class MainWindow(Backdrop):
         self.rename_table.edited.connect(self.edit_name)
         self.rename_button = button(tr("Подтвердить переименование"), self.do_rename, primary=True)
         self.read_button = button(tr("Прочитать названия из видео"), self.read_videos)
-        self.tabs.addTab(self._tab(row(self.only_new, None, self.read_button), self.rename_table,
+        self.tabs.addTab(self._tab(row(self.only_new, None, self.read_button),
+                                   row(self.rename_table.select_all, None), self.rename_table,
                                    row(None, self.rename_button)), tr("Переименование"))
 
         self.copy_table = CheckTable([tr("Удалить в Корзину"), tr("Оставить"), tr("Почему")], [True, True, False])
@@ -217,17 +218,20 @@ class MainWindow(Backdrop):
                                         checkable=False)
         self.delete_button = button(tr("Подтвердить удаление"), self.do_delete, primary=True)
         self.tabs.addTab(self._tab(muted(tr("Копии не стираются: они уходят в Корзину, откуда их можно вернуть.")),
-                                   self.copy_table, row(None, self.delete_button),
+                                   row(self.copy_table.select_all, None), self.copy_table,
+                                   row(None, self.delete_button),
                                    muted(tr("Неясные случаи: программа их не удаляет")), self.unclear_table), tr("Копии"))
 
         self.move_table = CheckTable([tr("Что"), tr("В папку"), tr("Пометка")], [True, True, False])
         self.move_button = button(tr("Подтвердить раскладку"), self.do_move, primary=True)
-        self.tabs.addTab(self._tab(self.move_table, row(None, self.move_button)), tr("По папкам"))
+        self.tabs.addTab(self._tab(row(self.move_table.select_all, None), self.move_table,
+                                   row(None, self.move_button)), tr("По папкам"))
 
         self.lost_table = CheckTable([tr("Файл без автора"), tr("Вид")], [True, False])
         self.lost_video = button(tr("Видео → «Под вопросом»"), lambda: self.do_no_author("video"), primary=True)
         self.lost_pdf = button(tr("PDF → «Книги для сортировки»"), lambda: self.do_no_author("pdf"), primary=True)
-        self.tabs.addTab(self._tab(muted(tr("Эти файлы переносятся только этими двумя кнопками.")), self.lost_table,
+        self.tabs.addTab(self._tab(muted(tr("Эти файлы переносятся только этими двумя кнопками.")),
+                                   row(self.lost_table.select_all, None), self.lost_table,
                                    row(None, self.lost_video, self.lost_pdf)), tr("Без автора"))
 
         self.summary = QPlainTextEdit()
@@ -256,7 +260,8 @@ class MainWindow(Backdrop):
         self.disk_table = CheckTable([tr("Файл"), tr("Размер"), tr("Состояние")], [True, False, False])
         self.disk_table.changed.connect(self._counts)
         self.copy_button = button(tr("Подтвердить копирование"), self.do_copy, primary=True)
-        return self._tab(self.disk_info, self.disk_table, row(None, self.copy_button))
+        return self._tab(self.disk_info, row(self.disk_table.select_all, None), self.disk_table,
+                         row(None, self.copy_button))
 
     # ---------------- choosing
 
@@ -485,7 +490,8 @@ class MainWindow(Backdrop):
                       "conflict": tr("пропуск"), "too_big": tr("пропуск"), "unreadable": tr("пропуск")}
             shown = [t for t in self.tasks if t.status != "present"]
             self.disk_table.fill([(t, [t.relative, size_text(t.size), t.note or labels[t.status]], t.status == "copy",
-                                   "good" if t.status == "copy" else "warn") for t in shown])
+                                   "good" if t.status == "copy" else "warn") for t in shown],
+                                 lambda t: t.status == "copy")
             self.disk_table.empty = tr("Всё уже есть на диске.")
             need = sum(t.size for t in self.tasks if t.status == "copy")
             present = sum(1 for t in self.tasks if t.status in ("present", "elsewhere"))
@@ -631,7 +637,7 @@ class MainWindow(Backdrop):
                                                or not item.guess and ("r", id(item)) not in self.unticked)
             offered = "" if item.unclear and not changes else item.proposed  # not the same name again
             lines.append((item, [item.name, offered, note], ticked, tone))
-        self.rename_table.fill(lines)
+        self.rename_table.fill(lines, lambda i: i.proposed != i.name and id(i) not in copies)
         for line, item in enumerate(shown):
             if item.heard:  # what was read from the video, to name it by hand if the guess is wrong
                 self.rename_table.hint(line, item.heard)
@@ -659,12 +665,13 @@ class MainWindow(Backdrop):
             key = self._move_key(move)
             ticked = not copy and (key in self.ticked or not (guess or waits) and key not in self.unticked)
             lines.append((move, [what, move.folder, note], ticked, "warn" if copy or waits or guess else ""))
-        self.move_table.fill(lines)
+        self.move_table.fill(lines, lambda m: m.item is None or id(m.item) not in copies)
 
         kept = [names.norm(p) for p in self.settings["keep_in_root"] if names.norm(p)]
         lost = [i for i in media if not i.author and not any(p in names.norm(i.name) for p in kept)]
         self.lost_table.fill([(i, [i.name, tr("видео") if i.kind == "video" else "PDF"],
-                               id(i) not in copies and ("n", id(i)) not in self.unticked, "") for i in lost])
+                               id(i) not in copies and ("n", id(i)) not in self.unticked, "") for i in lost],
+                             lambda i: id(i) not in copies)
         self._summary()
         self._counts()
 
