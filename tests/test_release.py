@@ -98,6 +98,7 @@ class A04WebinarNames(Windowed):
         item = self.item("Ли Вебинар 26.12 (2026.12.26 18 29).mp4")
         self.assertEqual((item.author, item.proposed), ("Ли", "Ли. Вебинар 26.12 (2026.12.26 18 29).mp4"))
         self.window.do_rename()
+        self.tick_sure()
         self.window.do_move()
         self.assertIn("Сергей Ли/Ли. Вебинар 26.12 (2026.12.26 18 29).mp4", self.files())
 
@@ -287,7 +288,7 @@ class A06SortingAndExclusions(Windowed):
         self.scan()
         self.assertFalse(self.ticked(self.window.move_table, "Луганский. Спина 360p.mp4"))
         self.window.do_rename()
-        self.assertTrue(self.ticked(self.window.move_table, "Луганский. Спина.mp4"))
+        self.assertFalse(self.ticked(self.window.move_table, "Луганский. Спина.mp4"), "the program ticks nothing")
 
     def test_copies_can_be_deleted_after_the_original_was_moved(self):
         self.scan()
@@ -404,12 +405,17 @@ class A08OnlyNewSinceLastRun(Windowed):
         self.scan()
         self.delete()
         samples.pdf(self.downloads / "Новая - Анна Бонина.pdf")
-        self.scan()
-        self.assertTrue(self.window.only_new.isChecked())
+        self.scan(ticks=False)
+        self.assertFalse(self.window.only_new.isChecked(), "the program ticks nothing")
+        shown = [before for before, _, _ in self.rows(self.window.rename_table)]
+        self.assertIn("Чек-лист утро.pdf", shown)
+        self.window.only_new.setChecked(True)
         shown = [before for before, _, _ in self.rows(self.window.rename_table)]
         self.assertIn("Новая - Анна Бонина.pdf", shown)
         self.assertNotIn("Чек-лист утро.pdf", shown)
         self.assertIn("download (3).pdf", shown, "a new name still waiting must be offered again")
+        self.scan(ticks=False)
+        self.assertTrue(self.window.only_new.isChecked(), "the person's own tick stays")
 
 
 class A09Languages(Windowed):

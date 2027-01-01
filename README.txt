@@ -1,4 +1,4 @@
-﻿Downloads Cleaner (DownloadsCleaner), Version 1.4.0
+﻿Downloads Cleaner (DownloadsCleaner), Version 1.4.1
 Built with Claude Code.
 
 CONTENTS
@@ -31,16 +31,19 @@ Linux Mint: unpack DownloadsCleaner-Linux.tar.gz, open a terminal in the unpacke
   sudo apt install ./DownloadsCleaner-Setup.deb     (install, then open it from the menu)
   bash run.sh                                       (or run without installing)
 Linux Mint 21 or newer (Python 3.10 or newer).
-The Linux build of version 1.4.0 has not been tried by hand on a Linux computer yet.
+The Linux build of version 1.4.1 has not been tried by hand on a Linux computer yet.
 
 4. HOW TO USE
   1. Check the "Folder" field (on Windows it starts at D:\Downloads). "Choose folder..." picks another one.
   2. Press "Scan". Scanning changes nothing. "Stop" interrupts long work.
-  3. "Copies" tab: check what is deleted and what stays, then press "Confirm deletion".
+     No box is ticked when a list appears: tick the rows you want, or use "Select all".
+     "Select all" also ticks the rows marked "check", so read the notes first.
+     "Only new since the last run" is off too: tick it to see only the new files.
+  3. "Copies" tab: check what is deleted and what stays, tick what to delete, press "Confirm deletion".
      Files go to the Recycle Bin. If Windows asks to delete PERMANENTLY, answer "No".
-  4. "Rename" tab: double-click a cell in "After" to correct a name. Write it as
+  4. "Rename" tab: tick the rows to rename. Double-click a cell in "After" to correct a name. Write it as
      "Author. Title" (video) or "Author - Title" (PDF). Press "Confirm renaming".
-  5. "By folders" tab: check the folders and press "Confirm sorting".
+  5. "By folders" tab: check the folders, tick the rows and press "Confirm sorting".
   6. "No author" tab: use one of the two buttons to move these files into a separate folder.
      Until you press it, they stay where they are.
   7. "Summary" tab: what was done, what was skipped and why. "Open the log" lists every action.

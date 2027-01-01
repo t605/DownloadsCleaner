@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Qt  # noqa: E402
 
 from core import i18n  # noqa: E402
-from tests.base import application, dispose  # noqa: E402
+from tests.base import application, dispose, tick_sure  # noqa: E402
 from tools.make_test_folder import make  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
 
@@ -53,22 +53,27 @@ class Window(unittest.TestCase):
         window.start_scan()
         self.wait()
         self.assertEqual(self.files(), before, "a scan must not change anything")
+        tick_sure(window)
         window.do_delete()
         self.wait()
         self.assertEqual(sorted(self.deleted), sorted(["Картавенко. Плечи (1).mp4", "Луганский. Спина 720p.mp4",
                                                        "Арсенян колено запись.mp4"]))
+        tick_sure(window)
         window.do_rename()
         self.assertIn("Иван Петров - Анатомия движения.pdf", self.files())
         self.assertIn("Луганский. Спина.mp4", self.files())
+        tick_sure(window)
         window.do_move()
         files = self.files()
         for expected in ("Луганский/Луганский. Спина.mp4", "Петров/Иван Петров - Анатомия движения.pdf",
                          "Маматов/Маматов - Курс массажа/урок 1.mp4", "Маматов/Маматов. Стопы.mp4"):
             self.assertIn(expected, files)
         self.assertIn("a81f3c9e0b7d4456.mp4", files, "no-author files wait for their own button")
+        tick_sure(window)
         window.do_no_author("video")
         self.assertIn("Под вопросом/a81f3c9e0b7d4456.mp4", self.files())
         self.assertIn("Чек-лист утро.pdf", self.files())
+        tick_sure(window)
         window.do_no_author("pdf")
         self.assertIn("Книги для сортировки/Чек-лист утро.pdf", self.files())
         summary = window.summary.toPlainText()
@@ -100,6 +105,7 @@ class Window(unittest.TestCase):
         window.start_scan()
         self.wait()
         self.assertEqual(list((self.root / "OnKey").iterdir()), [])
+        tick_sure(window)
         window.do_copy()
         self.wait()
         self.assertEqual(self.files(), before)

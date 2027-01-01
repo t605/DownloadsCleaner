@@ -28,6 +28,37 @@ class SelectAll(Windowed):
         self.assertIn("(1)", button.text())
         self.assertIn(box.checkState(), (HALF, CHECKED))
 
+    def assert_nothing_ticked(self, window):
+        tables = (window.rename_table, window.copy_table, window.move_table, window.lost_table, window.disk_table)
+        for table in tables:
+            self.assertEqual(table.checked(), [])
+            self.assertFalse(any(self.boxes(table)))
+            self.assertEqual(table.select_all.checkState(), NONE)
+        for button in (window.rename_button, window.delete_button, window.move_button, window.lost_video,
+                       window.lost_pdf, window.copy_button):
+            self.assertFalse(button.isEnabled(), button.text())
+
+    def test_nothing_is_ticked_by_the_program(self):
+        self.scan(ticks=False)
+        window = self.window
+        self.assertTrue(window.rename_table.rowCount() and window.copy_table.rowCount()
+                        and window.move_table.rowCount() and window.lost_table.rowCount())
+        self.assert_nothing_ticked(window)
+        self.assertFalse(window.only_new.isChecked())
+        window._show_again()
+        self.assert_nothing_ticked(window)
+        window.choose_language("he")
+        self.assert_nothing_ticked(window)
+        self.tick_sure()
+        self.scan(ticks=False)  # what was ticked before is not carried into a new scan
+        self.assert_nothing_ticked(window)
+        self.disk.mkdir(exist_ok=True)
+        window.set_mode(1)
+        window.disk_edit.setText(str(self.disk))
+        self.scan(ticks=False)
+        self.assertTrue(window.disk_table.rowCount())
+        self.assert_nothing_ticked(window)
+
     def test_rename(self):
         self.scan()
         table = self.window.rename_table

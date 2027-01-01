@@ -1,0 +1,37 @@
+# The ready files, made by the same script that build.bat runs. Download them from the run's page.
+name: ready files
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Setup.exe, zip and Linux package
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Run build_release.ps1
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File build_release.ps1
+      - name: Version
+        id: version
+        shell: bash
+        run: echo "number=$(python -c 'from core.version import VERSION; print(VERSION)')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DownloadsCleaner-${{ steps.version.outputs.number }}
+          path: |
+            dist/release/DownloadsCleaner-Setup.exe
+            dist/release/DownloadsCleaner.zip
+            dist/DownloadsCleaner-Linux.tar.gz
+          if-no-files-found: error
+          retention-days: 90
