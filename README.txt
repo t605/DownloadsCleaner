@@ -1,4 +1,4 @@
-﻿Downloads Cleaner (DownloadsCleaner), Version 1.4.2
+﻿Downloads Cleaner (DownloadsCleaner), Version 1.5.0
 Built with Claude Code.
 
 CONTENTS
@@ -32,7 +32,7 @@ Linux Mint: unpack DownloadsCleaner-<version>-Linux.tar.gz, open a terminal in t
   sudo apt install ./DownloadsCleaner-Setup.deb     (install, then open it from the menu)
   bash run.sh                                       (or run without installing)
 Linux Mint 21 or newer (Python 3.10 or newer).
-The Linux build of version 1.4.2 has not been tried by hand on a Linux computer yet.
+The Linux build of version 1.5.0 has not been tried by hand on a Linux computer yet.
 
 4. HOW TO USE
   1. Check the "Folder" field (on Windows it starts at D:\Downloads). "Choose folder..." picks another one.
@@ -49,11 +49,12 @@ The Linux build of version 1.4.2 has not been tried by hand on a Linux computer 
      Until you press it, they stay where they are.
   7. "Summary" tab: what was done, what was skipped and why. "Open the log" lists every action.
 
-Reading the videos: when the program opens, it scans your folder by itself and, for videos with an unclear
-or webinar name, it looks at the text on the pictures and listens to the first and last minute. The first time it
-downloads the recognition models (about 490 MB); after that it works without internet. Every name it
-finds is a suggestion without a tick: check it, then tick it. The same can be started with the button
-"Read names from the videos" on the "Rename" tab.
+Names from the files: every file is offered a proper name, a copy too. When the name does not say what is
+inside, the program reads the file itself: the heading or the scanned first page of a PDF, the pictures and
+the speech of a video. The first time it downloads the recognition models (about 490 MB); after that it
+works without internet. Every such name is a suggestion without a tick: check it, then tick it. The same can
+be started with the button "Read names from the files" on the "Rename" tab. Each name appears as soon as
+its file is read; a big folder takes long, and "Stop" keeps what was already read.
 
 Russian names typed in Latin letters: "aptechka" is offered as "Аптечка", "dyhanie i son" as
 "Дыхание и сон". The words come from inside the file when they are there, otherwise the letters are turned
@@ -61,7 +62,8 @@ back into Russian with the help of a word list. English titles are kept. Check, 
 
 Select all / Deselect all: every list with ticks has this box above it. One click ticks the rows,
 the next click clears them, so picking one file out of many takes two or three clicks. It leaves alone
-rows that cannot be done (a file that already is on the disk, a copy that has to be handled first) and
+rows that cannot be done (a file that already is on the disk, a copy that is to be sorted only after the
+Copies tab) and
 never touches the file that is kept on the Copies tab.
 
 Copy to an OnKey disk: connect the disk, press "Copy to OnKey disk" at the top, choose the folder and the
@@ -77,11 +79,10 @@ Always skipped: Coursera files, exe, shortcuts, desktop.ini, hidden files, unfin
   Linux: ~/.local/share/DownloadsCleaner
 
 6. WHAT IT CANNOT DO
-It does not understand a video: it takes the largest words on the screen, or phrases such as
-"the topic of the webinar is ...". Handwriting, small text and unclear speech are not read. For a video named with random letters and digits,
-or transliterated, the author is usually "not found": type the name yourself in the "After" column.
-A name made only of digits or a service word and a number stays empty there, marked "unclear name".
-Copies are searched only in the folder itself, not inside the author folders.
+It does not understand a video: it takes the largest words on the screen, phrases such as "the topic of the
+webinar is ...", or the words said again and again. Handwriting, small text and unclear speech are not read,
+and the author is often not found. If nothing at all is found, the "After" cell stays empty.
+Only files lying directly in the chosen folder are renamed, not those in folders inside it.
 
 7. FILES IN THIS PACKAGE
   DownloadsCleaner-<version>.exe   the program

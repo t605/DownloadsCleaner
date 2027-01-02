@@ -1,5 +1,6 @@
 """The window. Nothing on disk changes until one of the confirm buttons is pressed."""
 import os
+from collections import Counter
 from pathlib import Path
 
 from PySide6.QtCore import QTimer, QUrl, Qt, Signal
@@ -207,7 +208,7 @@ class MainWindow(Backdrop):
         self.rename_table = CheckTable([tr("Было"), tr("Станет (можно исправить)"), tr("Пометка")], [True, True, False], editable=1)
         self.rename_table.edited.connect(self.edit_name)
         self.rename_button = button(tr("Подтвердить переименование"), self.do_rename, primary=True)
-        self.read_button = button(tr("Прочитать названия из видео"), self.read_videos)
+        self.read_button = button(tr("Прочитать названия из файлов"), self.read_videos)
         self.tabs.addTab(self._tab(row(self.only_new, None, self.read_button),
                                    row(self.rename_table.select_all, None), self.rename_table,
                                    row(None, self.rename_button)), tr("Переименование"))
@@ -347,14 +348,14 @@ class MainWindow(Backdrop):
     def busy(self) -> bool:
         return self.worker is not None or self.acting
 
-    def _start(self, job, done, stopped=None):
+    def _start(self, job, done, stopped=None, step=None):
         if self.busy():
             return
         cancel.clear()
         self.stop_requested = False
         self.worker = Worker(job, self)
         self.worker.progress.connect(self._progress)
-        self.on_done, self.on_stopped = done, stopped
+        self.on_done, self.on_stopped, self.on_step = done, stopped, step
         self.worker.done.connect(self._work_done)
         self.worker.failed.connect(self._work_failed)
         self.worker.stopped.connect(self._work_stopped)
@@ -401,6 +402,8 @@ class MainWindow(Backdrop):
             widget.setEnabled(not locked)
 
     def _progress(self, text, number, total):
+        if self.worker and self.on_step:
+            self.on_step()
         if self.stop_button.isEnabled():
             self.say(text)
         self.progress.setRange(0, max(total, 1))
@@ -436,6 +439,7 @@ class MainWindow(Backdrop):
         def job(progress):
             items, skipped, known = scan.scan(folder, patterns, processed, progress)
             removals, unclear = dupes.find(items, progress, list(scan.filed(folder)))
+            scan.name_copies(removals, items)
             return items, skipped, known, removals, unclear
 
         def done(result):
@@ -529,9 +533,10 @@ class MainWindow(Backdrop):
             found = content.recall(cache, item) if content.wants_reading(item) else None
             if found:
                 content.apply(item, found, self._taken(item))
+        scan.name_copies(self.removals, self.items)
 
     def unread(self):
-        """Videos whose names say little and that have not been read yet."""
+        """Files whose names say little and that have not been read yet."""
         return [i for i in self.live() if content.wants_reading(i) and not i.seen]
 
     def read_videos(self, *_, asked=True):
@@ -544,49 +549,54 @@ class MainWindow(Backdrop):
             if not asked and self.settings["models_declined"]:  # "no" is remembered; the button asks again
                 return
             answer = self.confirm(tr(
-                "Для чтения видео нужно один раз скачать модели распознавания (около 490 МБ). "
+                "Для чтения файлов нужно один раз скачать модели распознавания (около 490 МБ). "
                 "Ваши файлы никуда не отправляются. Скачать?"))
             self.settings["models_declined"] = not answer
             state.save_settings(self.settings)
             if not answer:
                 return
         self._remember_ticks()
-        known, results = self.known, []
+        known, results, found_count = self.known, [], [0]
 
         def job(progress):
             if download:
                 self.reader.download(progress)
             for number, item in enumerate(chosen):
-                progress(tr("Читаю видео: {name}", name=item.name), number, len(chosen))
+                progress(tr("Читаю: {name}", name=item.name), number, len(chosen))
                 try:
-                    duration = meta.video_info(item.path)["duration"]
+                    duration = meta.video_info(item.path)["duration"] if item.kind == "video" else 0.0
                     results.append((item, content.read(item.path, duration, self.reader, known), ""))
-                except (OSError, ValueError, RuntimeError) as error:  # one bad file does not stop the rest
+                except Exception as error:  # one bad file does not stop the rest
+                    if isinstance(error, cancel.Cancelled):
+                        raise
                     paths.log_error()
                     results.append((item, None, str(error)))
 
-        def show():
-            found_count = 0
-            for item, found, error in results:
+        def show():  # each name appears as soon as its file is read, not only at the end
+            if not results:
+                return
+            self._remember_ticks()
+            while results:
+                item, found, error = results.pop(0)
                 if found is None:
-                    item.note, item.heard = tr("не удалось прочитать файл"), error
+                    item.note, item.heard, item.seen = tr("не удалось прочитать файл"), error, True
                     continue
                 content.keep(item, found)
                 content.apply(item, found, self._taken(item))
-                found_count += bool(found.title)
+                found_count[0] += bool(found.title)
+            scan.name_copies(self.removals, self.items)
             self._refresh()
-            return found_count
 
         def done(_):
-            count = show()
+            show()
             self.say(tr("Названия найдены: {count} из {total}. Проверьте их и поставьте галочки.",
-                        count=count, total=len(chosen)))
+                        count=found_count[0], total=len(chosen)))
 
         def stopped():
             show()  # what was already read is not thrown away
             self.say(tr("Остановлено. Ничего не изменено."), True)
 
-        self._start(job, done, stopped)
+        self._start(job, done, stopped, step=show)
 
     # ---------------- tables
 
@@ -615,24 +625,24 @@ class MainWindow(Backdrop):
         media = [i for i in self.live() if i.kind != "other"]
         shown = [i for i in media if (i.new or not self.only_new.isChecked() or content.wants_reading(i))
                  and (i.proposed != i.name or not i.author or content.wants_reading(i))]
-        targets = [i.proposed.lower() for i in shown if i.proposed != i.name
-                   and not any(r.remove is i and r.pending for r in self.removals)]
         pending = [r for r in self.removals if r.pending]
         copies = {id(r.remove) for r in pending}
+        targets = Counter(i.proposed.lower() for i in shown if i.proposed != i.name and id(i) not in copies)
         lines = []
         for item in shown:
             note, tone = item.note, "warn" if not item.author or item.guess else ""
             changes = item.proposed != item.name
             copy = id(item) in copies
-            if copy:
-                note, tone = tr("это копия, сначала вкладка «Копии»"), "warn"
-            elif changes and (targets.count(item.proposed.lower()) > 1
+            if changes and (targets[item.proposed.lower()] > 1
                               or actions.taken(item.path, item.path.with_name(item.proposed))):
                 note, tone = tr("имя занято, будет пропущен"), "warn"
-            ticked = changes and not copy and ("r", id(item)) in self.ticked
+            if copy:  # it still gets its name: what to do with the copy is decided later
+                note, tone = f"{note}; {tr('это копия, см. вкладку «Копии»')}" if note else \
+                    tr("это копия, см. вкладку «Копии»"), "warn"
+            ticked = changes and ("r", id(item)) in self.ticked
             offered = "" if item.unclear and not changes else item.proposed  # not the same name again
             lines.append((item, [item.name, offered, note], ticked, tone))
-        self.rename_table.fill(lines, lambda i: i.proposed != i.name and id(i) not in copies)
+        self.rename_table.fill(lines, lambda i: i.proposed != i.name)
         for line, item in enumerate(shown):
             if item.heard:  # what was read from the video, to name it by hand if the guess is wrong
                 self.rename_table.hint(line, item.heard)

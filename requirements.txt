@@ -2,6 +2,7 @@ PySide6-Essentials==6.12.1
 av==19.1.0; python_version >= "3.12"
 av==17.1.0; python_version < "3.12"
 pypdf==6.21.4
+pypdfium2==5.16.1
 cryptography==50.0.1
 Send2Trash==2.2.0; sys_platform != "win32"
 # reading the videos themselves: text on the pictures and speech, on this computer

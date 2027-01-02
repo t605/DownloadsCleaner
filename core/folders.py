@@ -2,6 +2,7 @@
 import os
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from . import names
@@ -63,14 +64,19 @@ def plan(folder: Path, items, patterns, keep_in_root=(), known=None):
     wanted = [i for i in items if not i.gone and i.kind != "other" and i.author]
     authors = [i.author for i in wanted] + [head for group in courses.values() for _, head in group]
 
+    namesakes = {}  # surname -> the different ways it is signed; a big folder repeats each many times
+    for other in set(authors):
+        namesakes.setdefault(names.norm(names.surname_of(other)), []).append(other)
+
+    @lru_cache(maxsize=None)
     def shared(author):
         """Another person with the same surname is about: a folder named by surname would mix them."""
-        surname = names.norm(names.surname_of(author))
-        return any(names.norm(names.surname_of(other)) == surname and names.conflicting(author, other)
-                   for other in authors)
+        return any(names.conflicting(author, other) for other in namesakes.get(names.norm(names.surname_of(author)), ()))
+
+    main_folder = lru_cache(maxsize=None)(lambda author: _main_folder(author, directories))
 
     def target(author):
-        existing = _main_folder(author, directories)
+        existing = main_folder(author)
         by_surname = names.norm(existing) == names.norm(names.surname_of(author))
         if existing and not (by_surname and shared(author)):
             return existing, False

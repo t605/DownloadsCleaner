@@ -43,7 +43,7 @@ Step 'Building DownloadsCleaner.exe (a few minutes)'
 & $Python -m PyInstaller --noconfirm --clean --onefile --windowed --name DownloadsCleaner `
     --icon 'assets\app.ico' --add-data 'assets\logo.ico;assets' --add-data 'assets\app.ico;assets' `
     --add-data 'LICENSE;.' --add-data 'THIRD-PARTY-NOTICES.txt;.' --add-data 'licenses;licenses' --collect-all av `
-    --collect-binaries tesserocr --collect-binaries ctranslate2 --collect-data faster_whisper --exclude-module onnxruntime `
+    --collect-all pypdfium2 --collect-all pypdfium2_raw --collect-binaries tesserocr --collect-binaries ctranslate2 --collect-data faster_whisper --exclude-module onnxruntime `
     --add-data "$(& $Python -c 'import wordfreq,os;print(os.path.dirname(wordfreq.__file__))')\data\large_ru.msgpack.gz;wordfreq/data" main.py
 if ($LASTEXITCODE -ne 0) { Stop-Build 'PyInstaller failed.' }
 

@@ -100,7 +100,7 @@ class InTheWindow(Windowed):
                           "from the video (text on screen), check"])
         self.assertEqual(self.row("Вебинар 26.12.mp4")[1:],
                          ["Мягкая растяжка по утрам.mp4", "from the video (speech), check"])
-        self.assertEqual(self.row("webinar 555777.mp4")[1:], ["", "no title found in the video"])
+        self.assertEqual(self.row("webinar 555777.mp4")[1:], ["", "no title found in the file"])
         for name in ("webinar 2846281.mp4", "Вебинар 26.12.mp4", "webinar 555777.mp4"):
             self.assertFalse(self.ticked(self.window.rename_table, name), name)
         self.assertIn("Read from the videos", self.window.summary.toPlainText())
