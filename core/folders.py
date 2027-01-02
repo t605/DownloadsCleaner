@@ -46,12 +46,19 @@ def _common(left, right) -> int:
     return count
 
 
+@lru_cache(maxsize=4096)
+def _signed(surname: str):
+    return re.compile(rf"(?i)(?<!\w)(?:(?:[^\W\d_]\.|(?:{FIRSTS})(?!\w))\s*){{0,2}}{re.escape(surname)}(?!\w)[.,]?")
+
+
 def _parts(item, authors):
     """(number or None, the parts of the name as lists of words), the number and the author taken out."""
     stem = names.clean_stem(Path(item.proposed or item.name).stem)
-    for surname in authors:  # "Д. Сусак", "Сусак." and no author at all are one course
-        stem = re.sub(rf"(?i)(?<!\w)(?:(?:[^\W\d_]\.|(?:{FIRSTS})(?!\w))\s*){{0,2}}{re.escape(surname)}(?!\w)[.,]?",
-                      " | ", stem)
+    # with an initial before it, with only the surname or with none: one course. A big folder has many
+    # authors, so only those whose surname is a word of this name are looked for
+    for word in set(re.findall(r"[\w\-]+", stem.lower())) if authors else ():
+        if word in authors:
+            stem = _signed(authors[word]).sub(" | ", stem)
     stem = DATE.sub(" | ", stem)
     match = NUMBER.search(stem)
     number = int(next(g for g in match.groups() if g)) if match else None
@@ -69,7 +76,8 @@ def _parts(item, authors):
 def series(items, authors=()):
     """[(course title, its files)]: at least two differently numbered files that carry the same title.
     authors: surnames that may stand in a name and are not part of the title."""
-    parsed = {id(i): (i, *_parts(i, authors)) for i in items}
+    surnames = {name.lower(): name for name in authors}
+    parsed = {id(i): (i, *_parts(i, surnames)) for i in items}
     begins = {}     # the first letters of the first two words of a part -> the parts that start so
 
     def start(words):
@@ -227,7 +235,7 @@ def _series_moves(folder: Path, items, patterns, keep_in_root, target):
         base = folder / below
         surnames = {names.surname_of(i.author) for i in here if i.author}
         surnames |= {name for name in (folder.name, base.name) if names.WORD.match(name)}
-        for title, members in series(here, sorted(surnames, key=len, reverse=True)):
+        for title, members in series(here, sorted(surnames)):
             authors = {i.author for i in members if i.author}
             if not below:  # another author's files are already on the way to that author's folder
                 members = [i for i in members if not i.author or _at_home(folder.name, i.author)]

@@ -3,8 +3,18 @@ from fractions import Fraction
 from pathlib import Path
 
 
-def video(path: Path, seconds=2, width=160, height=120, audio=True, shade=60, title=""):
+def video(path: Path, seconds=2, width=160, height=120, audio=True, shade=60, title="", voice=0):
+    """voice: a number above 0 gives the recording its own made-up "speech"; 0 is silence."""
     import av
+    import numpy
+    loud = numpy.zeros(int(seconds * 8000) + 1024, dtype="float32")
+    if voice:  # bursts like words, with pauses between them
+        random, at = numpy.random.default_rng(voice), 0
+        while at < len(loud):
+            length = int(random.uniform(0.1, 0.5) * 8000)
+            part = loud[at:at + length]
+            part[:] = random.normal(0, random.uniform(0.05, 0.3), len(part))
+            at += length + int(random.uniform(0.05, 0.4) * 8000)
     with av.open(str(path), "w") as container:
         if title:
             container.metadata["title"] = title
@@ -22,7 +32,8 @@ def video(path: Path, seconds=2, width=160, height=120, audio=True, shade=60, ti
             position = 0
             while position < seconds * 8000:
                 chunk = av.AudioFrame(format="fltp", layout="mono", samples=1024)
-                chunk.planes[0].update(bytes(chunk.planes[0].buffer_size))
+                data = loud[position:position + 1024].tobytes()
+                chunk.planes[0].update(data.ljust(chunk.planes[0].buffer_size, b"\0")[:chunk.planes[0].buffer_size])
                 chunk.sample_rate, chunk.pts, chunk.time_base = 8000, position, Fraction(1, 8000)
                 container.mux(sound.encode(chunk))
                 position += 1024

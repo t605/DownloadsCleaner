@@ -1,4 +1,5 @@
 """Names: what is safe for Windows, who the author is, how a file should be called."""
+import html
 import re
 from pathlib import Path
 
@@ -154,9 +155,16 @@ def find_known(text: str, known: dict, first_word: bool = False) -> str:
     return ""
 
 
+def unescape(text: str) -> str:
+    """"&quot;" and the like, left in a name by a web page, become the signs they stand for."""
+    for _ in range(2):  # "&amp;quot;" is wrapped twice
+        text = html.unescape(text)
+    return text
+
+
 def clean_stem(stem: str) -> str:
     """Downloader tails that carry no meaning."""
-    text = stem.replace("_", " ")
+    text = unescape(stem).replace("_", " ")
     text = re.sub(r"\s*\((?:z-lib(?:rary)?[^)]*|1lib[^)]*|libgen[^)]*)\)", "", text, flags=re.I)
     text = re.sub(r"\s*[\[(]\d{3,4}p[\])]|\s+(?:2160|1440|1080|720|480|360|240)p\b", "", text, flags=re.I)
     text = re.sub(r"\s*-\s*(?:копия|copy)(?:\s*\(\d+\))?$", "", text, flags=re.I)

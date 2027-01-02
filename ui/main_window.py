@@ -14,7 +14,7 @@ from core.i18n import tr
 from core import actions, cancel, content, dupes, folders, names, onkey, paths, scan, state
 from core import meta
 from core.journal import Journal
-from core.recycle import to_recycle_bin
+from core.recycle import no_recycle_bin, to_recycle_bin
 from core.version import VERSION
 
 from .language import apply_language, language_box
@@ -222,7 +222,7 @@ class MainWindow(Backdrop):
         self.tabs.addTab(self._tab(muted(tr("Копии не стираются: они уходят в Корзину, откуда их можно вернуть.")),
                                    row(self.copy_table.select_all, None), self.copy_table,
                                    row(None, self.delete_button),
-                                   muted(tr("Неясные случаи: программа их не удаляет")), self.unclear_table), tr("Копии"))
+                                   muted(tr("Похожие пары, где остаются оба файла")), self.unclear_table), tr("Копии"))
 
         self.move_table = CheckTable([tr("Что"), tr("В папку"), tr("Пометка")], [True, True, False])
         self.move_button = button(tr("Подтвердить раскладку"), self.do_move, primary=True)
@@ -455,6 +455,9 @@ class MainWindow(Backdrop):
                                     else tr("Первый запуск для этой папки. Файлов: {new}.", new=new))
             self._apply_read_before()
             self.say(tr("Проверьте таблицы. Ничего ещё не изменено."))
+            if no_recycle_bin(folder):
+                self.say(tr("На этом диске нет Корзины: Windows спросит, удалить ли навсегда. "
+                            "Чтобы сохранить файл, отвечайте «Нет»."), True)
             self._report_damaged()
             self._refresh()
             if self.auto:  # the names must be there without pressing anything else; nothing is renamed

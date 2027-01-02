@@ -325,6 +325,40 @@ class CopiesGetNames(Windowed):
                          ["Здоровая спина без боли.pdf", "read from the picture of the first page, check"])
 
 
+class SameRecording(Temporary):
+    """Equal length proves nothing: the sound and the pictures decide."""
+
+    def find(self):
+        return dupes.find(scan.scan(self.root, [], {})[0])
+
+    def test_one_talk_saved_twice_under_two_names(self):
+        samples.video(self.root / "Объявление о занятии по осанке.mp4", seconds=20, width=640, height=480, voice=1)
+        samples.video(self.root / "Осанка д.2.mp4", seconds=20, voice=1)
+        removals, unclear = self.find()
+        self.assertEqual([(r.remove.name, r.keep.name) for r in removals],
+                         [("Объявление о занятии по осанке.mp4", "Осанка д.2.mp4")])
+        self.assertIn("сверены звук и кадры", removals[0].reason)
+        self.assertEqual(unclear, [])
+
+    def test_two_talks_of_one_length_both_stay(self):
+        samples.video(self.root / "Осанка.mp4", seconds=20, width=640, height=480, voice=1)
+        samples.video(self.root / "Дыхание.mp4", seconds=20, voice=2)
+        removals, unclear = self.find()
+        self.assertEqual(removals, [])
+        self.assertEqual([why for _, _, why in unclear], [i18n.tr("разные записи: звук или кадры не совпадают")])
+
+    def test_silent_files_are_never_called_one_recording_by_their_pictures(self):
+        samples.video(self.root / "Осанка.mp4", seconds=20, width=640, height=480)
+        samples.video(self.root / "Дыхание.mp4", seconds=20)
+        self.assertEqual(self.find()[0], [])
+
+    def test_stray_codes_leave_the_name(self):
+        samples.video(self.root / "Курс &quot;Гибкая спина&quot; занятие.mp4", seconds=1)
+        item = scan.scan(self.root, [], {})[0][0]
+        self.assertNotIn("quot", item.proposed)
+        self.assertIn("Гибкая спина", item.proposed)
+
+
 class Series(Temporary):
     """Files of one course are offered one folder, wherever the day stands in the name."""
     NAMES = ("Крепкие колени и стопы. День 1 - проверка.mp4",

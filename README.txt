@@ -45,6 +45,7 @@ The Linux build of version 1.6.1 has not been tried by hand on a Linux computer 
   4. "Rename" tab: tick the rows to rename. Double-click a cell in "After" to correct a name. Write it as
      "Author. Title" (video) or "Author - Title" (PDF). Press "Confirm renaming".
   5. "By folders" tab: check the folders, tick the rows and press "Confirm sorting".
+     Numbered files of one course are offered one folder with the course's title.
   6. "No author" tab: use one of the two buttons to move these files into a separate folder.
      Until you press it, they stay where they are.
   7. "Summary" tab: what was done, what was skipped and why. "Open the log" lists every action.
@@ -83,7 +84,8 @@ Always skipped: Coursera files, exe, shortcuts, desktop.ini, hidden files, unfin
 It does not understand a video: it takes the largest words on the screen, phrases such as "the topic of the
 webinar is ...", or the words said again and again. Handwriting, small text and unclear speech are not read,
 and the author is often not found. If nothing at all is found, the "After" cell stays empty.
-In folders inside the chosen one, files are only renamed: nothing is moved out, sorted or deleted there.
+In folders inside the chosen one, files are renamed, never deleted or moved out. Files of one course
+can go into a folder of their own inside the same folder.
 
 7. FILES IN THIS PACKAGE
   DownloadsCleaner-<version>.exe   the program
