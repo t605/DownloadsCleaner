@@ -58,7 +58,7 @@ class FromSpeech(unittest.TestCase):
 class FakeReader:
     def __init__(self, download=False):
         self.download_needed, self.downloaded = download, False
-        self.screens, self.spoken, self.asked = {}, {}, []
+        self.screens, self.later, self.spoken, self.asked = {}, {}, {}, []
 
     def needs_download(self):
         return self.download_needed
@@ -66,7 +66,9 @@ class FakeReader:
     def download(self, progress=None):
         self.downloaded, self.download_needed = True, False
 
-    def screen(self, path, duration):
+    def screen(self, path, duration, more=False):
+        if more:
+            return self.later.get(Path(path).name, [])
         self.asked.append(Path(path).name)
         return self.screens.get(Path(path).name, [])
 

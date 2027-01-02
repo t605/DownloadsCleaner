@@ -66,7 +66,7 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.6.0 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.6.1 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
@@ -243,6 +243,14 @@ for what it can and cannot find there. When a name says nothing and nothing was 
 stays empty and the note says so.
 
 ## What is new
+
+**1.6.1**
+
+- A waiting screen, an advert or a sentence cut in the middle is no longer offered as a video's title.
+- When the first pictures give no sure title, the program looks further into the recording and listens for
+  the announced topic. Reading such a video takes longer.
+- Stray signs that text recognition finds in a picture never get into a name.
+- Videos and scanned PDFs read by 1.6.0 are read again.
 
 **1.6.0**
 

@@ -119,6 +119,42 @@ class NamesFromInside(Temporary):
         self.assertEqual(content.from_screen(shown, {})[0], "Подарок: восстановление по утренней системе")
         self.assertEqual(content.from_screen(lines(("Дыхание и сон для", 0.09, 0.3)), {})[0], "Дыхание и сон")
 
+    def test_waiting_screens_adverts_and_cut_sentences_are_no_titles(self):
+        for text in ("Трансляция скоро начнется", "Вебинар скоро начнётся!", "Мы начнем через пять минут",
+                     "Вы получите простые упражнения, чтобы", "Бонус тем, кто останется %",
+                     "Скидка только сегодня", "Спасибо за внимание", "Как сделать так, чтобы", "Всё о том, что я"):
+            self.assertEqual(content.from_screen(lines((text, 0.09, 0.3)), {})[0], "", text)
+            self.assertEqual(content.title_from(text), "", text)
+
+    def test_signs_from_the_picture_never_reach_the_name(self):
+        self.assertEqual(content.title_from("| Здоровые суставы % @ ~ ы"), "Здоровые суставы")
+        self.assertEqual(content.title_from("Омега-3 и витамин D: 100% пользы"), "Омега-3 и витамин D: 100% пользы")
+
+    def test_the_title_slide_after_the_waiting_screen_is_found(self):
+        reader = FakeReader()
+        reader.screens["a.mp4"] = lines(("Трансляция скоро начнется", 0.09, 0.4))
+        reader.later["a.mp4"] = lines(("Здоровые суставы без боли", 0.09, 0.3), ("Спикер: Мария Крылова", 0.04, 0.6))
+        found = content.read(self.root / "a.mp4", 3600.0, reader, {})
+        self.assertEqual((found.title, found.author), ("Здоровые суставы без боли", "Мария Крылова"))
+
+    def test_the_announced_topic_wins_over_a_slide_that_names_nobody(self):
+        reader = FakeReader()
+        reader.screens["a.mp4"] = lines(("Упражнение для шеи", 0.09, 0.4))
+        reader.spoken["a.mp4"] = "Тема вебинара: здоровые суставы без боли. Меня зовут Мария Крылова."
+        found = content.read(self.root / "a.mp4", 3600.0, reader, {})
+        self.assertEqual((found.title, found.source), ("Здоровые суставы без боли", "speech"))
+
+    def test_with_nothing_but_adverts_the_name_stays(self):
+        reader = FakeReader()
+        reader.screens["a.mp4"] = lines(("Бонус тем, кто останется %", 0.09, 0.4))
+        self.assertEqual(content.read(self.root / "a.mp4", 3600.0, reader, {}).title, "")
+
+    def test_the_further_pictures_are_other_moments(self):
+        first, later = content.moments_of(3600.0), content.moments_of(3600.0, more=True)
+        self.assertFalse(set(first) & set(later))
+        self.assertIn(600.0, later)
+        self.assertEqual(content.moments_of(2.0, more=True), [0.2, 0.3, 0.7, 1.3])
+
     def test_when_no_topic_is_said_the_frequent_words_are_taken(self):
         speech = ("Сердцу нужен отдых. Давление и сердце связаны. Если давление растёт, сердце устаёт. "
                   "Крапива помогает. Заваривайте крапиву, крапива мягко снижает давление.")
