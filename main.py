@@ -21,6 +21,7 @@ def watch_errors():
     """A mistake inside a button must be seen, not vanish: the program has no console."""
     from PySide6.QtWidgets import QApplication, QMessageBox
 
+    from core import log
     from core.i18n import tr
     busy = []
 
@@ -34,6 +35,7 @@ def watch_errors():
             busy.clear()
 
     sys.excepthook = unexpected
+    log.watch_crashes()
 
 
 def run_gui() -> int:
@@ -111,9 +113,11 @@ def main() -> int:
                 return run_setup(False)
         return run_gui()
     except Exception:
-        name = "selftest.txt" if "--selftest" in sys.argv else "log.txt"
-        path = paths.data_dir() / name
-        path.write_text(traceback.format_exc(), encoding="utf-8")
+        if "--selftest" in sys.argv:
+            path = paths.data_dir() / "selftest.txt"
+            path.write_text(traceback.format_exc(), encoding="utf-8")
+        else:
+            path = paths.log_error()
         if "--selftest" not in sys.argv and "--quiet" not in sys.argv:
             report(f"Downloads Cleaner could not start.\nDetails: {path}")
         return 1

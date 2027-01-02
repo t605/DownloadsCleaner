@@ -4,8 +4,25 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import meta, samples, translit
+from . import clips, compare, meta, samples, translit
 from .recycle import to_recycle_bin
+
+
+def compare_copies(folder: Path):
+    """Two encodings of one talk are compared from start to end, and a piece is cut out for a player."""
+    from .scan import Item
+
+    items = []
+    for name, width, height in (("full.mp4", 320, 240), ("small.mp4", 160, 120)):
+        path = folder / name
+        samples.video(path, seconds=30, width=width, height=height, voice=1)
+        stat = path.stat()
+        item = Item(path, stat.st_size, stat.st_mtime, stat.st_ctime, "video")
+        item.cache["video"] = meta.video_info(path)
+        items.append(item)
+    result = compare.compare(items[0], items[1])
+    assert (result.status, result.places) == ("same", []), f"comparing recordings does not work: {result}"
+    assert meta.video_info(clips.cut(items[0].path, 20, 25, "check"))["duration"] > 5, "cannot cut a piece"
 
 
 def read_video(folder: Path):
@@ -54,6 +71,7 @@ def run():
             info = meta.video_info(folder / "a.mp4")
             assert info["width"] and info["audio"], "video library does not work"
             assert meta.stream_hash(folder / "a.mp4"), "cannot read video streams"
+            compare_copies(folder)
             assert meta.pdf_info(folder / "a.pdf")["author"] == "Ivan Petrov", "PDF library does not work"
             import ctranslate2  # reading videos: the engines must be inside the built program
             import faster_whisper

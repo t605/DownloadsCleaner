@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .i18n import tr
-from . import cancel, content, meta, names, translit
+from . import cancel, content, log, meta, names, translit
 from .paths import is_link
 
 TEMP_EXT = {".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload", ".aria2", ".ytdl", ".lnk"}
@@ -34,6 +34,7 @@ class Item:
     needs_reading: bool = False     # the name does not say what is inside: the file itself is read
     heard: str = ""                 # what was read from the file itself
     seen: bool = False              # the file itself has been read
+    broken: str = ""                # why it cannot be used: empty, or it does not open
     gone: bool = False              # deleted or moved away
     moved: bool = False             # gone from the top level, but still on the disk at .path
     below: str = ""                 # the folder inside the chosen one where it lies; "" at the top
@@ -106,6 +107,15 @@ def author_folders(folder: Path, patterns) -> dict:
     return known
 
 
+def folder_author(folder: Path) -> dict:
+    """The chosen folder may be one author's own ("вербак"): that word at the start of a name is the
+    author, though no dot or dash follows it. Only an uncommon word shaped like a surname counts."""
+    word = folder.name.strip().lower()
+    if re.fullmatch(r"[а-яё-]{5,}", word) and names.SURNAME_END.search(word) and translit._zipf(word) < 2.5:
+        return {names.norm(word): word.capitalize()}
+    return {}
+
+
 def _signed_files(folder: str, author: str) -> bool:
     """Only reads the names: is there a video or PDF called "Author. ..." or "Author - ..."?"""
     try:
@@ -151,7 +161,8 @@ def below(folder: Path, patterns, known: dict, processed: dict, progress=None):
         path = folder / relative
         parts = relative.split("/")
         inside = [folder.joinpath(*parts[:depth]) for depth in range(1, len(parts))]
-        if any(hidden.setdefault(p, _hidden_folder(p)) for p in inside):
+        if any(hidden.setdefault(p, _hidden_folder(p)) for p in inside) \
+                or any(part.lower().endswith("_files") for part in parts[:-1]):
             continue
         if progress:
             progress(tr("Читаю: {name}", name=relative), 0, 0)
@@ -187,7 +198,7 @@ def below(folder: Path, patterns, known: dict, processed: dict, progress=None):
 def scan(folder: Path, patterns, processed: dict, progress=None):
     """Returns (items, skipped names, known authors)."""
     folder = Path(folder)
-    known = author_folders(folder, patterns)
+    known = {**folder_author(folder), **author_folders(folder, patterns)}
     items, skipped = [], []
     entries = sorted(os.scandir(folder), key=lambda e: e.name.lower())
     for number, entry in enumerate(entries):
@@ -243,7 +254,15 @@ def _written_title(path: Path):
 
 
 def propose(item: Item, known: dict):
-    _propose(item, known)
+    try:
+        _propose(item, known)
+        if item.kind != "other":
+            _make_readable(item)
+    except Exception:  # this file keeps its name; the others get theirs
+        log.error(f"naming {item.shown}")
+        item.proposed, item.author, item.guess, item.unclear, item.needs_reading = item.name, "", False, False, False
+        item.note = tr("не удалось разобрать название, подробности в журнале")
+        return
     if item.kind == "other":
         return
     stem = item.proposed[:len(item.proposed) - len(item.path.suffix)]
@@ -252,13 +271,25 @@ def propose(item: Item, known: dict):
         item.note = item.note or tr("лишние значки из названия убраны")
 
 
+def _make_readable(item: Item):
+    suffix = item.path.suffix
+    stem = item.proposed[:len(item.proposed) - len(suffix)]
+    better = names.sanitize_length(names.sanitize(names.readable(stem)))
+    if better and better != stem:
+        item.proposed = better + suffix.lower()
+        item.note = item.note if item.note and item.note != tr("автор не найден") else \
+            tr("название приведено в порядок, проверьте")
+        item.guess = True
+
+
 def _propose(item: Item, known: dict):
-    item.proposed, item.author, item.note, item.guess = item.name, "", "", False
+    item.proposed, item.author, item.note, item.guess = names.composed(item.name), "", "", False
     item.unclear = item.needs_reading = False
     if item.kind == "other":
         return
-    site, rest = translit.site_author(item.path.stem, known)  # "ivanovcom-..." is Иванов's own site
-    raw = rest or item.path.stem
+    written = names.composed(item.path.stem)
+    site, rest = translit.site_author(written, known)  # "ivanovcom-..." is Иванов's own site
+    raw = rest or written
     russian, how = _russian_stem(item, raw)  # "aptechka" -> "Аптечка"
     stem = russian or raw
     code = not russian and names.is_code(raw)
@@ -320,8 +351,8 @@ def _says(name: str) -> bool:
 
 def name_copies(removals, items):
     """A copy is a file like any other: it gets a proper name, what to do with it is decided later.
-    Of two copies, the one that has no name of its own takes the other's, with a number. In the folders
-    inside, two files of one folder are never offered the same name."""
+    Of two copies, the one that has no name of its own takes the other's, with a number. Two files
+    of one folder are never offered the same name."""
     offered = Counter((i.below, i.proposed.lower()) for i in items if not i.gone)
 
     def used(name: str, item: Item) -> bool:
@@ -365,7 +396,7 @@ def name_copies(removals, items):
 
     taken = set()
     for item in items:
-        if not item.below or item.gone or item.proposed == item.name or "typed" in item.cache:
+        if item.gone or item.proposed == item.name or "typed" in item.cache:
             continue
         clash = (item.below, item.proposed.lower()) in taken or (
             item.proposed.lower() != item.name.lower() and (item.path.parent / item.proposed).exists())

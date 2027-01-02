@@ -31,7 +31,7 @@ class Window(unittest.TestCase):
             self.deleted.append(path.name)
             path.unlink()
 
-        self.window = MainWindow(trash)
+        self.window = MainWindow(trash, review=lambda removals: removals)
         self.window.folder_edit.setText(str(self.downloads))
 
     def tearDown(self):

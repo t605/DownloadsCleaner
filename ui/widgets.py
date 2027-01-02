@@ -3,7 +3,7 @@ from PySide6.QtCore import QThread, Qt, Signal
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QAbstractItemView, QCheckBox, QHeaderView, QTableWidget, QTableWidgetItem
 
-from core import cancel, paths
+from core import cancel, log
 from core.i18n import tr
 
 from . import theme
@@ -162,8 +162,10 @@ class Worker(QThread):
     def run(self):
         try:
             self.done.emit(self.job(self.progress.emit))
+            log.write("work finished")
         except cancel.Cancelled:
+            log.write("work stopped by the person")
             self.stopped.emit()
         except Exception as error:  # shown to the person instead of a silent stop
-            paths.log_error()
+            log.error("work failed")
             self.failed.emit(f"{type(error).__name__}: {error}")

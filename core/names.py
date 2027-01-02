@@ -1,6 +1,7 @@
 """Names: what is safe for Windows, who the author is, how a file should be called."""
 import html
 import re
+import unicodedata
 from pathlib import Path
 
 VIDEO_EXT = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".wmv", ".flv", ".ts", ".mpg", ".mpeg", ".3gp"}
@@ -49,8 +50,13 @@ WORD = re.compile(r"^(?:[A-ZА-ЯЁ][a-zа-яё'’]+(?:-[A-ZА-ЯЁ][a-zа-яё
 DANGLING = set("по на в во и с со к ко о об от для из за под при без или а но у не как это".split())
 
 
+def composed(text: str) -> str:
+    """Letters as single signs: "й" written as "и" plus a mark is the same letter."""
+    return unicodedata.normalize("NFC", text)
+
+
 def norm(text: str) -> str:
-    return " ".join(text.lower().replace("ё", "е").split())
+    return " ".join(composed(text).lower().replace("ё", "е").split())
 
 
 def sanitize(stem: str) -> str:
@@ -130,10 +136,10 @@ def looks_like_person(text: str, known: dict, from_field: bool = False) -> bool:
     plain = [w for w in words if not INITIAL.match(w)]
     if not plain or any(not WORD.match(w) or norm(w) in NOT_NAMES for w in plain):
         return False
-    if any(norm(w) in known for w in plain):
+    if any(norm(w) in known for w in plain) and all(norm(w) in known or norm(w) in FIRST_NAMES for w in plain):
         return True
-    if initials:
-        return True
+    if initials:    # "И. И. Петров", not "Д. Вербак Секр" with the title running on
+        return len(plain) == 1 or any(norm(w) in FIRST_NAMES for w in plain)
     if len(plain) == 1:
         return len(plain[0]) > 4 and bool(SURNAME_END.search(plain[0]))
     return from_field or any(norm(w) in FIRST_NAMES for w in plain)
@@ -189,6 +195,74 @@ def is_meaningless(stem: str) -> bool:
     return " " not in text and len(text) > 14 and bool(re.search(r"\d", text)) and bool(re.search(r"[A-Za-z]", text))
 
 
+MONTHS = "января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря"
+# "[04 мая в 15_00]": when a webinar was to be watched
+_WHEN = re.compile(rf"(?i)^\s*\[(?:\s*(\d{{1,2}}\s+(?:{MONTHS})))?(?:\s+в)?(?:\s*\d{{1,2}}[ _:.\-]\d\d)?\s*\]\s*")
+_DAY = r"(\d{1,2})\s*(?:-?\s*(?:ый|ой|ий|й|го))?\s*-?\s*(?:день|дня|д\.\s*веб\.)(?!\w)"
+# "2ой день онлайн-курса X" -> "X. День 2"
+_DAY_FIRST = re.compile(rf"(?i)^(?:запись\s+)?{_DAY}\s*(?:\([^)]*главн[^)]*\)\s*)?(?:бесплатного\s+)?"
+                        r"(?:онлайн[\s\-]*(?:курса|клуба)|реалити\s+практикума)?[\s\-—–:]*(?=\S)")
+_DAY_LAST = re.compile(rf"(?i)[\s.,\-—–]+(?:{_DAY}|(\d{{1,2}})\s*-\s*день)\s*$")
+
+
+def _words_only(title: str) -> str:
+    """Without the signs a web page or a download left: underscores for quotes and colons, hashtags."""
+    title = re.sub(r"(?:\s+#[\w]+)+\s*$", "", title)          # "... #здоровье #суставы" at the end
+    title = re.sub(r"#(?=\w)", "", title)
+    title = re.sub(r"^\s*'(.+)'\s*$", r"\1", title)
+    title = re.sub(r"(?<=\w)_\s+(?=\w)", " - ", title)
+    title = re.sub(r"(?<=\w)\s+_\s+(?=\w)", " - ", title)   # "ТИХИЙ САД_ весной": a colon was there
+    title = re.sub(r"(?<=[^\W\d_])-\s+(?=\w)", " - ", title)
+    title = re.sub(r"[_“”„\"]|&quot;", " ", title)
+    title = re.sub(r"\s+", " ", title).strip()
+    return one_dot(title)
+
+
+def one_dot(stem: str) -> str:
+    """Never "..", " ." or a dot left before the extension."""
+    stem = re.sub(r"\s+\.(?=\s|\.|$)", ".", stem.replace("…", "..."))
+    stem = re.sub(r"\.{2,}", ".", stem)
+    stem = re.sub(r"([!?:])\.+", r"\1", stem)
+    return stem.strip(" .")
+
+
+def readable(stem: str) -> str:
+    """A name as a person would write it: the day as "День N" after the title, no time of a webinar
+    in front, no leftovers of a web page. The words themselves stay."""
+    text = composed(unescape(stem))
+    # "[360p]" is the quality; "(2)" or "[1]" at the end is the mark of a second download
+    text = re.sub(r"\s*[\[(]\d{3,4}p[\])]", "", text, flags=re.I)
+    mark = re.search(r"\s*(?:\((\d{1,2})\)|\[\d{1,2}\])\s*$", text)
+    copy = f" ({mark.group(1)})" if mark and mark.group(1) else ""
+    if mark:
+        text = text[:mark.start()]
+    text = one_dot(text)
+    when = _WHEN.match(text)
+    date = when.group(1) if when else ""
+    if when:
+        text = text[when.end():]
+    author = ""
+    head = re.match(r"([А-ЯЁ][а-яё\-]+)\.\s+(?=\S)", text)
+    if head and SURNAME_END.search(head.group(1)):
+        author, text = head.group(0), text[head.end():]
+    number = None
+    first = _DAY_FIRST.match(text)
+    if first and len(text) - first.end() >= 6:
+        number, text = first.group(1), text[first.end():]
+    else:
+        last = _DAY_LAST.search(text)
+        if last and last.start() >= 6:
+            number, text = last.group(1) or last.group(2), text[:last.start()]
+    text = _words_only(text)
+    if number and copy == " (1)":
+        copy = ""
+    if number:
+        text = f"{text}. День {number}"
+    elif date:
+        text = f"{text} ({date})"
+    return one_dot(author + text) + copy if text else stem
+
+
 def split_author_title(stem: str, kind: str, known: dict):
     """(author, title) from a file name; author is '' when the name does not show one."""
     text = clean_stem(stem)
@@ -212,6 +286,8 @@ def split_author_title(stem: str, kind: str, known: dict):
             start = at + 1
             if separator == ". " and re.search(r"(?:^|[\s.])[A-ZА-ЯЁ]$", left):
                 continue
+            if separator == ". " and norm(left) not in known and re.match(r"[а-яё\-]+\.", right):
+                break   # "Огород. посад. ...": one shortened word after another, not a surname
             if right and looks_like_person(left, known):
                 return left, right
             break
@@ -223,6 +299,15 @@ def split_author_title(stem: str, kind: str, known: dict):
 
     author = find_known(text, known, first_word=True)
     if author:
+        title = text
+        for first in re.findall(rf"(?i)(\w+)\s+{re.escape(author)}(?!\w)", text):
+            if norm(first) in _GENITIVE and not re.match(rf"(?i)\W*{first}\s+{re.escape(author)}", text):
+                return "", text
+        if re.search(rf"(?i)(?<!\w)от\s+(?:\w+\s+)?{re.escape(author)}(?!\w)", text) \
+                and not re.match(rf"(?i)\W*(?:\w+\s+){{0,2}}{re.escape(author)}", text):
+            return "", text
+        # "Д. Вербак": the initial belongs to the name and goes with it
+        text = re.sub(rf"(?i)(?<!\w)(?:[A-ZА-ЯЁ]\.\s*){{1,2}}(?={re.escape(author)}(?!\w))", "", text)
         title = text
         if len(author) <= 2:  # only the leading word: "ли" may come again as an ordinary word
             rest = re.sub(rf"(?i)^\W*{re.escape(author)}(?!\w)", "", text)
@@ -236,7 +321,15 @@ def split_author_title(stem: str, kind: str, known: dict):
         rest = re.sub(r"\(\s*\)", "", re.sub(r"\s{2,}", " ", rest)).strip(" .-,")
         if rest != text and len(rest) > 3:
             title = re.sub(r"\s+", " ", rest)
+        elif rest != text and not re.search(r"[^\W\d_]{3}", rest):  # the name says nothing but who
+            return "", text
         return author, title
+    # "Верб. Тихий сад" in the folder of Вербак: the author, cut short
+    short = re.match(r"([А-ЯЁ][а-яё]{2,})\.\s+(?=[А-ЯЁ])", text)
+    if short:
+        for name in known.values():
+            if norm(name).startswith(norm(short.group(1))) and 0 < len(name) - len(short.group(1)) <= 3:
+                return name, text[short.end():]
     return "", text
 
 

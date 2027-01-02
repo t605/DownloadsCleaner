@@ -1,4 +1,4 @@
-﻿Downloads Cleaner (DownloadsCleaner), Version 1.6.1
+﻿Downloads Cleaner (DownloadsCleaner), Version 1.7.1
 Built with Claude Code.
 
 CONTENTS
@@ -32,7 +32,7 @@ Linux Mint: unpack DownloadsCleaner-<version>-Linux.tar.gz, open a terminal in t
   sudo apt install ./DownloadsCleaner-Setup.deb     (install, then open it from the menu)
   bash run.sh                                       (or run without installing)
 Linux Mint 21 or newer (Python 3.10 or newer).
-The Linux build of version 1.6.1 has not been tried by hand on a Linux computer yet.
+The Linux build of version 1.7.1 has not been tried by hand on a Linux computer yet.
 
 4. HOW TO USE
   1. Check the "Folder" field (on Windows it starts at D:\Downloads). "Choose folder..." picks another one.
@@ -41,7 +41,12 @@ The Linux build of version 1.6.1 has not been tried by hand on a Linux computer 
      "Select all" also ticks the rows marked "check", so read the notes first.
      "Only new since the last run" is off too: tick it to see only the new files.
   3. "Copies" tab: check what is deleted and what stays, tick what to delete, press "Confirm deletion".
-     Files go to the Recycle Bin. If Windows asks to delete PERMANENTLY, answer "No".
+     A list opens: what goes, what stays, how it was checked, what differs. Nothing is deleted until you
+     press "Send to the Recycle Bin" there. If Windows asks to delete PERMANENTLY, answer "No".
+     Before a recording is listed, it is compared from start to end; this takes several minutes for long
+     ones and "Stop" keeps what is done. Where two copies differ, the minutes are shown, and "Show the
+     differences" opens a piece of either file there. Differences under about a second can be missed.
+     Copies in subfolders are listed too. A smaller copy takes the better name and place of the other.
   4. "Rename" tab: tick the rows to rename. Double-click a cell in "After" to correct a name. Write it as
      "Author. Title" (video) or "Author - Title" (PDF). Press "Confirm renaming".
   5. "By folders" tab: check the folders, tick the rows and press "Confirm sorting".
@@ -50,7 +55,7 @@ The Linux build of version 1.6.1 has not been tried by hand on a Linux computer 
      A large folder takes long the first time; what was compared is kept for the next run.
   6. "No author" tab: use one of the two buttons to move these files into a separate folder.
      Until you press it, they stay where they are.
-  7. "Summary" tab: what was done, what was skipped and why. "Open the log" lists every action.
+  7. "Summary" tab: what was done, what was skipped and why. The "Log" button at the top opens everything this run did.
 
 Names from the files: every file is offered a proper name, a copy too. When the name does not say what is
 inside, the program reads the file itself: the heading or the scanned first page of a PDF, the pictures and

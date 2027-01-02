@@ -1,6 +1,7 @@
 """One text file per run: time, what was done, what was before and after, the result."""
 from datetime import datetime
 
+from . import log
 from .i18n import tr
 from .paths import data_dir
 
@@ -19,6 +20,7 @@ class Journal:
         self.results.append((action, was, now, ok, reason))
         line = " | ".join([f"{datetime.now():%d.%m.%Y %H:%M:%S}", tr(action), was, now,
                            tr("сделано") if ok else tr("пропущено"), reason])
+        log.write(f"action: {line}")
         try:
             with open(self.path, "a", encoding="utf-8-sig" if not self.path.exists() else "utf-8") as stream:
                 stream.write(line + "\n")

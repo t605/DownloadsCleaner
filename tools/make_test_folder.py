@@ -19,8 +19,8 @@ def make(root: Path):
     samples.video(downloads / "Маматов - Курс массажа" / "урок 1.mp4", shade=10)
     samples.video(downloads / "Маматов - Курс дыхания" / "урок 1.mp4", shade=20)
     # one video, two qualities
-    samples.video(downloads / "Луганский. Спина 360p.mp4", seconds=3, shade=30)
-    samples.video(downloads / "Луганский. Спина 720p.mp4", seconds=3, width=640, height=480, shade=30)
+    samples.video(downloads / "Луганский. Спина 360p.mp4", seconds=3, shade=30, voice=3)
+    samples.video(downloads / "Луганский. Спина 720p.mp4", seconds=3, width=640, height=480, shade=30, voice=3)
     # the smaller one is silent: both stay
     samples.video(downloads / "Шея 360p.mp4", seconds=4, shade=40, audio=False)
     samples.video(downloads / "Шея 720p.mp4", seconds=4, width=640, height=480, shade=40)

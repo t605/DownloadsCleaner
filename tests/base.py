@@ -101,7 +101,8 @@ class Windowed(Temporary):
         path.unlink()
 
     def open_window(self):
-        window = MainWindow(self.trash)
+        window = MainWindow(self.trash, review=lambda removals: removals,  # the list is accepted as it is
+                            opener=lambda path: None)
         window.folder_edit.setText(str(self.downloads))
         self.addCleanup(dispose, window)
         return window

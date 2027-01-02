@@ -11,13 +11,14 @@ from PySide6.QtWidgets import (QApplication, QMessageBox, QCheckBox, QDialogButt
 
 from core import i18n
 from core.i18n import tr
-from core import actions, cancel, content, dupes, expand, folders, names, onkey, paths, scan, state, typos
+from core import actions, cancel, clips, compare, content, dupes, expand, folders, log, names, onkey, paths, scan, state, typos
 from core import meta
 from core.journal import Journal
 from core.recycle import no_recycle_bin, to_recycle_bin
 from core.version import VERSION
 
 from .language import apply_language, language_box
+from .review import DifferDialog, ReviewDialog
 from .theme import WARN, Backdrop, GlassDialog
 from .widgets import CheckTable, Worker
 
@@ -96,17 +97,31 @@ class SettingsDialog(GlassDialog):
 class MainWindow(Backdrop):
     language_changed = Signal()  # main.py then builds the window again
 
-    def __init__(self, trash=to_recycle_bin, reader=None, confirm=None, auto=False):
+    def __init__(self, trash=to_recycle_bin, reader=None, confirm=None, auto=False, review=None, opener=None):
         """auto: the program as the person starts it. It scans at once and reads the videos itself."""
         super().__init__()
         self.auto = auto
         self.trash = trash
         self.reader = reader or content.Reader()
-        self.confirm = confirm or self._ask
+        asked = confirm or self._ask
+
+        def confirm_logged(text):
+            answer = asked(text)
+            log.write(f"question: {text} | answer: {answer}")
+            return answer
+
+        self.confirm = confirm_logged
+        self.review = review or self._review   # the list shown before anything goes to the Recycle Bin
+        self.opener = opener or (lambda path: QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))))
         self.settings = state.load_settings()
+        log.write(f"window opened | folder: {self.settings['folder']} | disk: {self.settings['disk']} | "
+                  f"language: {self.settings['language']} | exclusions: {self.settings['exclusions']} | "
+                  f"keep in root: {self.settings['keep_in_root']}")
+        self.logged, self.warned = "", False
         apply_language(self.settings["language"])
         self.items, self.skipped, self.known, self.removals, self.unclear = [], [], {}, [], []
         self.tasks, self.root, self.disk_root, self.journal, self.worker = [], None, None, None, None
+        self.failed_steps = []   # checks of the last scan that ended in an error
         self.ticked = set()  # only what the person ticked: the program itself never ticks a box
         self.setWindowTitle(tr("Очистка загрузок {version}", version=VERSION))
         self.resize(1180, 760)
@@ -139,9 +154,11 @@ class MainWindow(Backdrop):
             mode.setMinimumWidth(180)
             mode.clicked.connect(lambda _=False, i=index: self.set_mode(i))
         self.mode_normal.setChecked(True)
+        self.journal_button = button(tr("Журнал"), self.open_journal)  # never locked: also during work
         self.settings_button = button(tr("Настройки"), self.open_settings)
         self.language = language_box(self.choose_language)
-        outer.addLayout(row(logo, title, None, self.mode_normal, self.mode_disk, self.settings_button, self.language))
+        outer.addLayout(row(logo, title, None, self.mode_normal, self.mode_disk, self.journal_button, self.settings_button,
+                            self.language))
 
         self.folder_edit = QLineEdit(self.settings["folder"])
         self.folder_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
@@ -215,13 +232,18 @@ class MainWindow(Backdrop):
                                    row(self.rename_table.select_all, None), self.rename_table,
                                    row(None, self.rename_button)), tr("Переименование"))
 
-        self.copy_table = CheckTable([tr("Удалить в Корзину"), tr("Оставить"), tr("Почему")], [True, True, False])
+        self.copy_table = CheckTable([tr("Удалить в Корзину"), tr("Оставить"), tr("Почему"), tr("Что различается")],
+                                     [True, True, False, False])
         self.unclear_table = CheckTable([tr("Файл"), tr("Похожий файл"), tr("Почему оставлены оба")], [True, True, False],
                                         checkable=False)
         self.delete_button = button(tr("Подтвердить удаление"), self.do_delete, primary=True)
+        self.differ_button = button(tr("Показать различия"), self.show_differences)
+        self.differ_button.setEnabled(False)
+        self.copy_table.itemSelectionChanged.connect(self._can_differ)
+        self.copy_table.cellDoubleClicked.connect(lambda *_: self.show_differences())
         self.tabs.addTab(self._tab(muted(tr("Копии не стираются: они уходят в Корзину, откуда их можно вернуть.")),
                                    row(self.copy_table.select_all, None), self.copy_table,
-                                   row(None, self.delete_button),
+                                   row(self.differ_button, None, self.delete_button),
                                    muted(tr("Похожие пары, где остаются оба файла")), self.unclear_table), tr("Копии"))
 
         self.move_table = CheckTable([tr("Что"), tr("В папку"), tr("Пометка")], [True, True, False])
@@ -268,6 +290,10 @@ class MainWindow(Backdrop):
     # ---------------- choosing
 
     def say(self, text, warn=False):
+        if text != self.logged:  # every message and every step of the work, once
+            log.write(f"status: {text}")
+            self.logged = text
+        self.warned = warn
         self.status.setStyleSheet(f"color: {WARN};" if warn else "")
         self.status.setText(text)
 
@@ -374,7 +400,7 @@ class MainWindow(Backdrop):
 
     def _work_failed(self, text):
         self._finish()
-        self.say(tr("Ошибка: {text}", text=text), True)
+        self.say(tr("Ошибка: {text}. Подробности в журнале: кнопка «Журнал».", text=text), True)
 
     def _work_stopped(self):
         self._finish()
@@ -438,19 +464,45 @@ class MainWindow(Backdrop):
         last, processed = state.last_run(folder)
         patterns = list(self.settings["exclusions"])
 
+        self.failed_steps = []
+        log.write(f"scan started: {folder}")
+
         def job(progress):
+            failed = []
+
+            def step(name, action, otherwise=None):
+                try:
+                    return action()
+                except Exception:  # the names and the other checks are still shown
+                    log.error(f"step failed: {name}")
+                    failed.append(name)
+                    return otherwise
+
             items, skipped, known = scan.scan(folder, patterns, processed, progress)
             inner, others, left = scan.below(folder, patterns, known, processed, progress)
-            removals, unclear = dupes.find(items, progress, inner + others)
+            log.write(f"read: {len(items)} files at the top, {len(inner)} in folders, {len(others)} only compared")
+            pairs = []  # read from start to end after the tables are shown
+            removals, unclear = step(tr("сверка копий"),
+                                     lambda: dupes.find(items, progress, inner + others, later=pairs), ([], []))
             items, skipped = items + inner, skipped + left
-            typos.fix(items)
-            expand.fix(items)
-            folders.unify(folder, items)
-            scan.name_copies(removals, items)
-            return items, skipped, known, removals, unclear
+            step(tr("исправление опечаток"), lambda: typos.fix(items))
+            step(tr("полные названия"), lambda: expand.fix(items))
+            step(tr("серии"), lambda: folders.unify(folder, items))
+            step(tr("имена копий"), lambda: scan.name_copies(removals, items))
+
+            def check_files():
+                for number, item in enumerate(items):
+                    cancel.check()
+                    progress(tr("Читаю: {name}", name=item.name), number, len(items))
+                    item.broken = meta.broken(item)
+
+            step(tr("проверка файлов"), check_files)
+            self.failed_steps = failed
+            return items, skipped, known, removals, unclear, pairs
 
         def done(result):
-            self.items, self.skipped, self.known, self.removals, self.unclear = result
+            self.items, self.skipped, self.known, self.removals, self.unclear, pairs = result
+            self._log_found()
             self.root, self.journal = folder, Journal()
             self.ticked = set()
             new = sum(1 for i in self.items if i.new)
@@ -461,12 +513,69 @@ class MainWindow(Backdrop):
             if no_recycle_bin(folder):
                 self.say(tr("На этом диске нет Корзины: Windows спросит, удалить ли навсегда. "
                             "Чтобы сохранить файл, отвечайте «Нет»."), True)
+            self._report_failed_steps()
             self._report_damaged()
             self._refresh()
-            if self.auto:  # the names must be there without pressing anything else; nothing is renamed
+            broken = sum(1 for i in self.items if i.broken)
+            if broken:
+                self.say(tr("Пустые или не открывающиеся файлы: {count}. Проверьте таблицы: они в начале «Переименования».",
+                            count=broken), True)
+            if pairs:
+                self._check_whole(pairs)
+            elif self.auto:  # the names must be there without pressing anything else; nothing is renamed
                 self.read_videos(asked=False)
 
         self._start(job, done)
+
+    def _check_whole(self, pairs):
+        """The second step of a scan: pairs that may be one recording are compared from start to end. It can
+        take long; the names are already on the screen, and "Stop" keeps what is already compared."""
+        total, left = len(pairs), list(pairs)
+        removals, unclear = list(self.removals), list(self.unclear)
+        before = len(removals)
+        warning = self.status.text() if self.warned else ""  # what the scan said must still be read
+
+        def job(progress):
+            dupes.verify(left, removals, unclear, progress)
+
+        def take():
+            self._remember_ticks()
+            self.removals, self.unclear = removals, unclear
+            scan.name_copies(removals[before:], self.items)
+            for removal in removals[before:]:
+                log.write(f"copy: {removal.remove.shown} | stays: {removal.keep.shown} | {removal.reason} | "
+                          f"{dupes.differs(removal)}")
+            self._refresh()
+
+        def done(_):
+            take()
+            if warning:
+                self.say(warning, True)
+            else:
+                self.say(tr("Записи сверены целиком, пар: {count}. Ничего ещё не изменено.", count=total))
+            if self.auto:
+                self.read_videos(asked=False)
+
+        def stopped():
+            unclear.extend((a, b, tr("ещё не сверены целиком")) for a, b in left)
+            take()
+            self.say(tr("Сверка остановлена, осталось пар: {count}. Они сверятся при следующем сканировании. "
+                        "Ничего не изменено.", count=len(left)), True)
+
+        self._start(job, done, stopped)
+
+    def _log_found(self):
+        lines = [f"file: {i.shown} | {i.size} bytes | new name: {i.proposed} | author: {i.author} | {i.note}"
+                 for i in self.items]
+        lines += [f"copy: {r.remove.shown} | stays: {r.keep.shown} | {r.reason}" for r in self.removals]
+        lines += [f"both stay: {a.shown} | {b.shown} | {why}" for a, b, why in self.unclear]
+        lines += [f"skipped: {name}" for name in self.skipped]
+        log.write("scan result\n" + "\n".join(lines))
+
+    def _report_failed_steps(self):
+        if self.failed_steps:
+            self.say(tr("Не выполнено: {steps}. Остальное готово. Подробности в журнале: кнопка «Журнал».",
+                        steps=", ".join(self.failed_steps)), True)
 
     def scan_on_open(self):
         if not self.locked and Path(self.folder_edit.text().strip()).is_dir():
@@ -586,11 +695,12 @@ class MainWindow(Backdrop):
                 progress(tr("Читаю: {name}", name=item.name), number, len(chosen))
                 try:
                     duration = meta.video_info(item.path)["duration"] if item.kind == "video" else 0.0
-                    results.append((item, content.read(item.path, duration, self.reader, known), ""))
+                    found = content.read(item.path, duration, self.reader, known)
+                    log.write(f"read file: {item.shown} | title: {found.title} | author: {found.author} | "
+                              f"from: {found.source}\n{found.heard}")
+                    results.append((item, found, ""))
                 except Exception as error:  # one bad file does not stop the rest
-                    if isinstance(error, cancel.Cancelled):
-                        raise
-                    paths.log_error()
+                    log.error(f"reading {item.shown}")
                     results.append((item, None, str(error)))
 
         def show():  # each name appears as soon as its file is read, not only at the end
@@ -605,6 +715,7 @@ class MainWindow(Backdrop):
                     continue
                 content.keep(item, found)
                 content.apply(item, found, self._taken(item))
+                log.write(f"after reading: {item.shown} | new name: {item.proposed} | {item.note}")
                 found_count[0] += bool(found.title)
             scan.name_copies(self.removals, self.items)
             self._refresh()
@@ -622,6 +733,7 @@ class MainWindow(Backdrop):
             settle()
             self.say(tr("Названия найдены: {count} из {total}. Проверьте их и поставьте галочки.",
                         count=found_count[0], total=len(chosen)))
+            self._report_failed_steps()
 
         def stopped():
             show()  # what was already read is not thrown away
@@ -655,8 +767,9 @@ class MainWindow(Backdrop):
                             (self.lost_table, tr("Файлов без автора нет."))):
             table.empty = text
         media = [i for i in self.live() if i.kind != "other"]
-        shown = [i for i in media if (i.new or not self.only_new.isChecked() or content.wants_reading(i))
+        shown = [i for i in media if i.broken or (i.new or not self.only_new.isChecked() or content.wants_reading(i))
                  and (i.proposed != i.name or not i.author or content.wants_reading(i))]
+        shown.sort(key=lambda i: not i.broken)  # what cannot be opened is seen at once
         pending = [r for r in self.removals if r.pending]
         copies = {id(r.remove) for r in pending}
         targets = Counter((i.below, i.proposed.lower()) for i in shown if i.proposed != i.name and id(i) not in copies)
@@ -665,6 +778,8 @@ class MainWindow(Backdrop):
             note, tone = item.note, "warn" if not item.author or item.guess else ""
             changes = item.proposed != item.name
             copy = id(item) in copies
+            if item.broken:
+                note, tone = f"{item.broken}; {note}" if note else item.broken, "warn"
             if changes and (targets[item.below, item.proposed.lower()] > 1
                               or actions.taken(item.path, item.path.with_name(item.proposed))):
                 note, tone = tr("имя занято, будет пропущен"), "warn"
@@ -679,12 +794,13 @@ class MainWindow(Backdrop):
             if item.heard:  # what was read from the video, to name it by hand if the guess is wrong
                 self.rename_table.hint(line, item.heard)
 
-        def where(item):
-            return f"{item.path.parent.name}{os.sep}{item.name}" if item.moved else item.shown
-
-        self.copy_table.fill([(r, [f"{r.remove.shown}  ({size_text(r.remove.size)})",
-                                   f"{where(r.keep)}  ({size_text(r.keep.size)})", r.reason],
-                               ("d", id(r.remove)) in self.ticked, "") for r in pending])
+        self.copy_table.fill([(r, self._copy_cells(r, r.reason), ("d", id(r.remove)) in self.ticked,
+                               "warn" if r.places else "") for r in pending],
+                             lambda r: not r.places)  # "select all" leaves the ones that differ to a look
+        differing = any(r.places for r in pending)
+        self.copy_table.setColumnHidden(self.copy_table.columnCount() - 1, not differing)
+        self.differ_button.setVisible(differing)
+        self._can_differ()
         self.unclear_table.fill([(None, [a.shown, b.shown, why], False, "warn")
                                  for a, b, why in self.unclear if not a.gone and not b.gone])
 
@@ -714,6 +830,53 @@ class MainWindow(Backdrop):
                              lambda i: id(i) not in copies)
         self._summary()
         self._counts()
+
+    def _copy_cells(self, removal, why):
+        keep = removal.keep
+        where = f"{keep.path.parent.name}{os.sep}{keep.name}" if keep.moved else keep.shown
+        stays = f"{where}  ({size_text(keep.size)})"
+        if removal.takes:
+            stays += "  " + tr("→ получит имя и место: {path}", path=os.path.relpath(removal.takes, self.root))
+        return [f"{removal.remove.shown}  ({size_text(removal.remove.size)})", stays, why,
+                dupes.differs(removal)]
+
+    # ---------------- where two copies differ
+
+    def _current_copy(self):
+        line = self.copy_table.currentRow()
+        pending = self.copy_table._keys
+        return pending[line] if 0 <= line < len(pending) else None
+
+    def _can_differ(self):
+        removal = self._current_copy()
+        self.differ_button.setEnabled(bool(removal and removal.places))
+
+    def show_differences(self, removal=None, parent=None):
+        removal = removal or self._current_copy()
+        if removal and removal.places:
+            DifferDialog(removal, self.open_at, parent or self).exec()
+
+    def open_at(self, removal, place, side):
+        """Opens a piece of one of the two files where they differ; the file itself is only read."""
+        item = removal.remove if side == "goes" else removal.keep
+        _, low, high, there = place
+        start, end = (low, high) if side == "goes" else (there, there + high - low)
+        try:
+            piece = clips.cut(item.path, start, end, tr("уходящий") if side == "goes" else tr("остающийся"))
+        except Exception:
+            log.error(f"a piece of {item.shown} at {start}")
+            self.say(tr("Не получилось вырезать кусок. Откройте файл сами: {name}, минута {time}.",
+                        name=item.shown, time=compare.clock(start)), True)
+            return
+        log.write(f"opened: {item.shown} at {compare.clock(start)} | {piece}")
+        self.opener(piece)
+
+    def _review(self, removals):
+        rows = [(r, self._copy_cells(r, r.how), "warn" if r.places else "") for r in removals]
+        for _, cells, _ in rows:
+            cells[3] = cells[3] or tr("ничего")
+        dialog = ReviewDialog(rows, self.show_differences, self)
+        return dialog.chosen() if dialog.exec() else []
 
     def _remember_ticks(self):
         """So that the ticks the person made stay after the tables are redrawn."""
@@ -799,6 +962,16 @@ class MainWindow(Backdrop):
     def do_delete(self):
         chosen = self.copy_table.checked()
         self._remember_ticks()
+        if not chosen:
+            return
+        listed = len(chosen)
+        chosen = self.review(chosen)
+        log.write("reviewed before deleting: " + f"{len(chosen)} of {listed}\n"
+                  + "\n".join(f"to the Recycle Bin: {r.remove.shown} | stays: {r.keep.shown} | {r.how} | "
+                              f"{dupes.differs(r)}" for r in chosen))
+        if not chosen:
+            self.say(tr("Ничего не удалено."))
+            return
 
         def job(progress):  # exact copies are read once more: in the background, it takes a while
             proven = {}
@@ -820,7 +993,9 @@ class MainWindow(Backdrop):
                     QApplication.processEvents()
                     if self.stop_requested:
                         break
-                    count += actions.remove(removal, self.journal, self.trash, proven.get(id(removal)))
+                    if actions.remove(removal, self.journal, self.trash, proven.get(id(removal))):
+                        count += 1
+                        actions.take_place(removal, self.root, self.journal)
             finally:
                 self.acting = False
                 self.stop_button.hide()
@@ -938,5 +1113,5 @@ class MainWindow(Backdrop):
         self.summary.setPlainText("\n".join(lines))
 
     def open_journal(self):
-        target = self.journal.path if self.journal and self.journal.path.exists() else paths.data_dir()
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
+        """Everything this run did, errors with their place included."""
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(log.path())))
