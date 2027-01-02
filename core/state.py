@@ -123,7 +123,7 @@ def remember(folder, items):
     processed = state.get(_key(folder), {}).get("processed", {})
     for item in items:
         if not item.gone and item.proposed == item.name:  # a new name still waiting is not "seen"
-            processed[item.name] = [item.size, int(item.mtime)]
+            processed[item.key] = [item.size, int(item.mtime)]
     processed = {name: value for name, value in processed.items() if (Path(folder) / name).exists()}
     state[_key(folder)] = {"last_run": datetime.now().strftime("%d.%m.%Y %H:%M"), "processed": processed}
     _write(path, state)

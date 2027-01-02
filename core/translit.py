@@ -182,6 +182,24 @@ def is_translit(title: str) -> bool:
     return known * 2 >= len(words) and any(len(w) > 3 and _RUSSIAN.search(w) for w in words)
 
 
+_SITE = re.compile(r"(?i)^([a-z]{4,}?)(?:com|ru)[\s_\-.]+(.+)$")
+
+
+def site_author(stem: str, known: dict):
+    """"ivanovcom-beregi-serdce" -> ("Иванов", "beregi-serdce"): a person's own site at the start of a
+    name is that person, not a word to translate."""
+    match = _SITE.match(stem)
+    if not match:
+        return "", ""
+    name = to_russian(match.group(1).lower())
+    name = name[:1].upper() + name[1:]
+    if names.norm(name) in known:
+        return known[names.norm(name)], match.group(2)
+    if re.search(r"(ов|ев|ёв|ин|ко|ян|ук|юк)$", name):
+        return name, match.group(2)
+    return "", ""
+
+
 def find_inside(title: str, text: str) -> str:
     """The Russian words of the file that this Latin title spells, as they are written there."""
     wanted = canon(title)

@@ -18,6 +18,8 @@ PyAV                         BSD-3-Clause                              https://g
   x265                       GPL-2.0-or-later                          https://bitbucket.org/multicoreware/x265_git
   other codec libraries inside FFmpeg keep their own licences, listed in pyav-ffmpeg
 pypdf                        BSD-3-Clause                              https://github.com/py-pdf/pypdf
+pypdfium2                    Apache-2.0 OR BSD-3-Clause                https://github.com/pypdfium2-team/pypdfium2
+  PDFium inside it           Apache-2.0 / BSD-3-Clause                 https://pdfium.googlesource.com/pdfium
 cryptography                 Apache-2.0 OR BSD-3-Clause                https://github.com/pyca/cryptography
 Send2Trash (Linux only)      BSD-3-Clause                              https://github.com/arsenetar/send2trash
 faster-whisper               MIT                                       https://github.com/SYSTRAN/faster-whisper

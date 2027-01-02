@@ -30,7 +30,7 @@ Your files never leave the computer. Built with Claude Code.
 
 | Tab | What you see | What the Confirm button does |
 | --- | --- | --- |
-| **Rename** | *Before → After* for every file whose name can be improved. Any new name can be typed over. A button reads the names from the videos themselves. | Renames the ticked files. |
+| **Rename** | *Before → After* for every file whose name can be improved. Any new name can be typed over. A button reads the names from the files themselves. | Renames the ticked files. |
 | **Copies** | Which file goes and which stays, and why. Unclear cases are listed separately. | Moves the ticked copies to the Recycle Bin. |
 | **By folders** | Which files and course folders go into which author folder. | Moves them. |
 | **No author** | Files with no known author. | Moves videos or PDFs into a separate folder. |
@@ -66,7 +66,7 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.4.2 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.6.0 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
@@ -74,7 +74,7 @@ hand on a Linux computer yet.
 1. Check the **Folder** field. On Windows it starts at `D:\Downloads`, on Linux at your Downloads folder.
    **Choose folder…** picks another one.
 2. The program scans the folder as soon as it opens (**Scan**, Enter or F5 scan again). Scanning changes
-   nothing. **Stop** interrupts long work, including the reading of the videos.
+   nothing. **Stop** interrupts long work, including the reading of the files.
    **No box is ticked by the program**: tick the rows you want. **Select all / Deselect all** above every
    list ticks or clears them all at once. It also ticks the rows marked **check**, so read the notes first.
    **Only new since the last run** is off too: tick it to see only the new files.
@@ -92,24 +92,31 @@ hand on a Linux computer yet.
 The note next to a row says what the program is not sure about. In a table, the arrow keys move and Space
 ticks.
 
-### Read names from the videos
+### Read names from the files
 
-When the program opens, it scans your folder by itself. For videos whose name says nothing
-(`webinar 2846281.mp4`) or is only a webinar label, it then reads the video (the **Read names from the videos**
-button on the Rename tab does the same after you pressed Stop or said no to the download). The program
+Files in the folders inside the chosen one get new names too, each in its own folder: nothing is moved out,
+sorted or deleted there. **Select all** on the Rename tab ticks them as well.
 
-1. looks at a few pictures of the video and reads the text on them (Tesseract, Russian and English);
-2. if that gives no title or no author, listens to the first minute, and if still no title, to the last one
-   (Whisper, "small" model);
-3. puts the suggestion into the **After** column with a note saying where it came from:
-   check it, correct it, then tick it. Hover over the row, or open the **Summary** tab, to see what was read.
+Every file is offered a proper name. A PDF called by a hash or one Latin word takes the heading of its first
+page. When that is not enough, the program opens the file itself after the scan (the **Read names from the
+files** button on the Rename tab does the same after you pressed Stop or said no to the download; with rows
+ticked it reads just those files, also ones read before):
+
+- a **scanned PDF**: it reads the text on the picture of the first pages (Tesseract, Russian and English);
+- a **video** whose name does not say what it is (`webinar 2846281.mp4`, one Latin word, only a person and a
+  date): it reads the text on a few pictures, then listens (Whisper, "small" model): first for a phrase such
+  as "тема вебинара ...", and if no topic is said, for the words spoken again and again.
+
+Each name appears as soon as its file is read, with a note saying where it came from: check it, correct it,
+then tick it. Hover over the row, or open the **Summary** tab, to see what was read. A copy gets a name too,
+with a number; what to do with it is decided on the **Copies** tab.
 
 The first time, it downloads the models once (about 490 MB, from GitHub and Hugging Face). Everything is
-then done on your computer. **Stop** keeps what was already read, and a video is not read twice.
+then done on your computer. **Stop** keeps what was already read, and a file is not read twice. Listening
+takes about half a minute for each minute of speech, so a big folder takes long.
 
-It cannot understand a video. It takes the largest words on the screen, or spoken phrases such as
-"тема вебинара ...", "сегодня поговорим о ...", "меня зовут ...". Small or handwritten text, speech over
-music and titles that are never written or said are not found.
+It cannot understand a video. Small or handwritten text and speech over music are not read, and a name made
+from repeated words is only a hint. If nothing at all is found, the **After** cell stays empty.
 
 ### Copy to an OnKey disk
 
@@ -156,7 +163,7 @@ Anything else is listed as unclear and left alone. Only top-level files are ever
 
 ### What is never touched
 
-Subfolders' contents (in the normal mode), hidden and system files, Coursera files, `.exe` files,
+Files in subfolders are only renamed where they lie (never moved, sorted or deleted). Hidden and system files and folders, Coursera files, `.exe` files,
 shortcuts, `desktop.ini`, `~$` files, `*_links_*.txt` and unfinished downloads.
 
 In **Settings** you can add your own:
@@ -231,11 +238,26 @@ linux/    the launcher for Linux
 
 ## What it cannot do
 
-It does not understand videos or documents: see [Read names from the videos](#read-names-from-the-videos)
+It does not understand videos or documents: see [Read names from the files](#read-names-from-the-files)
 for what it can and cannot find there. When a name says nothing and nothing was found, the **After** cell
 stays empty and the note says so.
 
 ## What is new
+
+**1.6.0**
+
+- Files in the folders inside the chosen one are renamed too, where they lie.
+- Tick any video or PDF and the **Read names from the files** button reads it, also again. The button is no
+  longer greyed out.
+- Names that a browser gives by itself, such as `videoplayback`, are read without asking.
+
+**1.5.0**
+
+- A proper name is offered for every file, also for a copy.
+- PDF files named by a hash or one word take the heading of their first page; scanned pages are read too.
+- More videos are read, and when no topic is announced, the words said most often are offered.
+- Fixed: a person's site in a name, a title cut off after a short word, noise read as a speaker's name.
+- Each name appears as soon as its file is read, and large folders are much faster.
 
 **1.4.2**
 

@@ -56,6 +56,57 @@ def pdf_info(path: Path) -> dict:
     return info
 
 
+def _readable(line: str) -> bool:
+    letters = sum(c.isalpha() for c in line)
+    return (letters >= 5 and letters >= len(line.replace(" ", "")) * 0.6 and len(line) <= 160
+            and bool(re.search(r"(?i)[аеёиоуыэюяaeiouy]", line)) and not GARBAGE.search(line)
+            and not re.match(r"(?i)\s*(автор|author|оглавление|содержание|contents)\b", line))
+
+
+def pdf_heading(path: Path) -> str:
+    """The title written on the first page: its largest text, '' when the page has no text at all."""
+    chunks = []  # (height on the page, size, text)
+
+    def visit(text, cm, tm, font, size):
+        if text.strip():
+            scale = abs(tm[3] or tm[0] or 1) * abs(cm[3] or cm[0] or 1)
+            chunks.append((tm[4] * cm[1] + tm[5] * cm[3] + cm[5], size * scale, text))
+
+    try:
+        from pypdf import PdfReader
+        with open(path, "rb") as stream:
+            reader = PdfReader(stream)
+            if reader.is_encrypted:
+                reader.decrypt("")
+            for page in reader.pages[:2]:
+                cancel.check()
+                page.extract_text(visitor_text=visit)
+                if chunks:
+                    break
+    except Exception:
+        return ""
+    lines = []  # [height, size, text], in the order of the page
+    for height, size, text in chunks:
+        if lines and abs(lines[-1][0] - height) < max(size, lines[-1][1]) * 0.5:
+            lines[-1][1] = max(lines[-1][1], size)
+            lines[-1][2] += text
+        else:
+            lines.append([height, size, text])
+    usable = [(size, " ".join(text.split())) for _, size, text in lines]
+    usable = [(size, text) for size, text in usable if _readable(text)]
+    if not usable:
+        return ""
+    largest = max(size for size, _ in usable)
+    start = next(i for i, (size, _) in enumerate(usable) if size >= largest * 0.95)
+    block = [usable[start][1]]
+    heading_size = any(size < largest * 0.85 for size, _ in usable)  # else it is all plain text
+    for size, text in usable[start + 1:start + 3]:
+        if not (heading_size and size >= largest * 0.85 or block[-1].split()[-1].lower() in names.DANGLING):
+            break
+        block.append(text)
+    return " ".join(block)
+
+
 def pdf_author_title(path: Path, known: dict, stem: str = ""):
     """(author, title, note, guessed) for a PDF: the file name first, then its fields, then its first pages."""
     stem = stem or path.stem  # the caller may give the name already turned into Russian

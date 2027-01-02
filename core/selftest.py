@@ -59,6 +59,8 @@ def run():
             import faster_whisper
             import tesserocr
             assert ctranslate2.__version__ and faster_whisper.__version__ and tesserocr.tesseract_version()
+            from . import content  # a scanned page must be drawn inside the built program
+            assert list(content.page_pictures(folder / "a.pdf")), "cannot draw a PDF page"
             assert translit.russian_title("dyhanie i son")[0] == "Дыхание и сон", "the Russian word list is missing"
             if "--with-models" in sys.argv:
                 read_video(folder)

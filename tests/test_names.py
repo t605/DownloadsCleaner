@@ -1,0 +1,288 @@
+"""Every file gets a proper name: hash and one-word names, sites in names, copies, webinar labels."""
+import os
+import shutil
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from PySide6.QtCore import Qt
+
+from tests.base import Temporary, Windowed, application
+
+from core import content, dupes, models, names, samples, scan  # noqa: E402
+from tests.test_read import FakeReader, lines  # noqa: E402
+
+REAL_MODELS = models.folder()
+
+
+def russian_pdf(path: Path, heading: str, body: str = "Это обычный русский текст внутри книги о здоровье."):
+    """A PDF with a large heading and plain Russian text, drawn with an embedded font."""
+    from PySide6.QtCore import QMarginsF, QRectF, Qt
+    from PySide6.QtGui import QFont, QPageSize, QPainter, QPdfWriter
+    application()
+    writer = QPdfWriter(str(path))
+    writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+    writer.setPageMargins(QMarginsF(0, 0, 0, 0))
+    writer.setResolution(72)
+    painter = QPainter(writer)
+    font = QFont()
+    font.setPixelSize(30)
+    painter.setFont(font)
+    painter.drawText(QRectF(40, 60, 520, 120), Qt.TextFlag.TextWordWrap, heading)
+    font.setPixelSize(12)
+    painter.setFont(font)
+    painter.drawText(QRectF(40, 220, 520, 400), Qt.TextFlag.TextWordWrap, body)
+    painter.end()
+
+
+def picture_pdf(path: Path, heading: str):
+    """A scanned page: only a picture of the words, no text inside the file."""
+    from PySide6.QtCore import QMarginsF, QRect, Qt
+    from PySide6.QtGui import QColor, QFont, QImage, QPageSize, QPainter, QPdfWriter
+    application()
+    image = QImage(1200, 1700, QImage.Format.Format_RGB32)
+    image.fill(QColor("white"))
+    painter = QPainter(image)
+    painter.setPen(QColor("black"))
+    font = QFont("Arial")
+    font.setPixelSize(80)
+    painter.setFont(font)
+    painter.drawText(QRect(80, 300, 1040, 400), Qt.TextFlag.TextWordWrap, heading)
+    painter.end()
+    writer = QPdfWriter(str(path))
+    writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+    writer.setPageMargins(QMarginsF(0, 0, 0, 0))
+    painter = QPainter(writer)
+    painter.drawImage(painter.viewport(), image)
+    painter.end()
+
+
+class NamesFromInside(Temporary):
+    def item(self, name, known=None):
+        path = self.root / name
+        stat = path.stat()
+        item = scan.Item(path, stat.st_size, stat.st_mtime, stat.st_ctime, scan.kind_of(path))
+        scan.propose(item, known or {})
+        return item
+
+    def test_hash_and_one_word_names_take_the_heading_of_the_page(self):
+        for name in ("0f8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d.pdf", "wisdomx.pdf"):
+            russian_pdf(self.root / name, "Дыхание и крепкий сон")
+            item = self.item(name)
+            self.assertEqual(item.proposed, "Дыхание и крепкий сон.pdf", name)
+            self.assertTrue(item.guess)
+
+    def test_an_english_name_of_an_english_book_stays(self):
+        samples.pdf(self.root / "Anatomy.pdf", text="A book about the anatomy of movement and posture.")
+        self.assertEqual(self.item("Anatomy.pdf").proposed, "Anatomy.pdf")
+
+    def test_the_own_site_at_the_start_is_the_author(self):
+        samples.pdf(self.root / "ivanovcom-beregi-svoe-serdce.pdf")
+        item = self.item("ivanovcom-beregi-svoe-serdce.pdf")
+        self.assertEqual(item.proposed, "Иванов - Береги свое сердце.pdf")
+
+    def test_the_speaker_of_a_webinar_label(self):
+        self.assertEqual(names.speaker_in_label("запись вебинара Светланы Крыловой от 10.04.mp4"), "Светлана Крылова")
+        self.assertEqual(names.speaker_in_label("Вебинар Андрея Петрова"), "Андрей Петров")
+        self.assertEqual(names.speaker_in_label("Лекция Мария Крылова"), "Мария Крылова")
+        self.assertEqual(names.speaker_in_label("Вебинар Здоровой Спины"), "")
+
+    def test_a_webinar_label_keeps_its_speaker_over_the_screen(self):
+        samples.video(self.root / "запись вебинара Светланы Крыловой от 10.04.mp4", seconds=1)
+        item = self.item("запись вебинара Светланы Крыловой от 10.04.mp4")
+        self.assertEqual(item.proposed, "Светлана Крылова. Вебинар 10.04.mp4")
+        content.apply(item, content.Found("Мягкая растяжка", "Ольга Петрова", "screen"), lambda name: False)
+        self.assertEqual(item.proposed, "Светлана Крылова. Мягкая растяжка.mp4")
+
+    def test_the_first_name_leaves_the_title_with_the_surname(self):
+        self.assertEqual(names.split_author_title("10.01.2026 Иван Петров Мягкая растяжка", "video",
+                                                  {"петров": "Петров"}), ("Петров", "10.01.2026 Мягкая растяжка"))
+
+    def test_which_videos_are_read(self):
+        for name in ("lesson-original-cut.mp4", "recordbackexercise1.mp4", "Мария Крылова (2026.01.02 10 00).mp4",
+                     "webinar 2846281.mp4"):
+            samples.video(self.root / name, seconds=1)
+            self.assertTrue(content.wants_reading(self.item(name)), name)
+        samples.video(self.root / "Мягкая растяжка по утрам.mp4", seconds=1)
+        self.assertFalse(content.wants_reading(self.item("Мягкая растяжка по утрам.mp4")))
+
+    def test_noise_is_not_a_person(self):
+        self.assertEqual(content.person_in("Ольга Bopqsvens"), "")
+        self.assertEqual(content.person_in("Ольга Крылова"), "Ольга Крылова")
+
+    def test_a_title_cut_after_a_preposition_goes_on_below(self):
+        shown = lines(("Подарок: восстановление по", 0.09, 0.3), ("утренней системе", 0.05, 0.45))
+        self.assertEqual(content.from_screen(shown, {})[0], "Подарок: восстановление по утренней системе")
+        self.assertEqual(content.from_screen(lines(("Дыхание и сон для", 0.09, 0.3)), {})[0], "Дыхание и сон")
+
+    def test_when_no_topic_is_said_the_frequent_words_are_taken(self):
+        speech = ("Сердцу нужен отдых. Давление и сердце связаны. Если давление растёт, сердце устаёт. "
+                  "Крапива помогает. Заваривайте крапиву, крапива мягко снижает давление.")
+        words = content.frequent_words(speech)
+        self.assertIn("крапив", words.lower())
+        self.assertIn("давлени", words.lower())
+        reader = FakeReader()
+        reader.spoken["a.mp4"] = speech
+        found = content.read(self.root / "a.mp4", 30.0, reader, {})
+        self.assertEqual((found.source, found.title), ("words", words))
+        self.assertEqual(content.frequent_words("добрый вечер меня слышно напишите в чат"), "")
+
+    def test_a_scanned_page_waits_for_reading(self):
+        picture_pdf(self.root / "0f8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d.pdf", "Здоровая спина")
+        item = self.item("0f8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d.pdf")
+        self.assertTrue(content.wants_reading(item))
+        self.assertEqual(item.note, "ещё не прочитано")
+
+
+class Subfolders(Windowed):
+    def setUp(self):
+        super().setUp()
+        self.inner = self.downloads / "Уроки" / "Весна"
+        self.inner.mkdir(parents=True)
+        russian_pdf(self.inner / ("3" * 32 + ".pdf"), "Дыхание и крепкий сон")
+        russian_pdf(self.inner / "wisdomx.pdf", "Дыхание и крепкий сон")
+
+    def shown(self):
+        return {r[0].replace(os.sep, "/"): r[1] for r in self.rows(self.window.rename_table)}
+
+    def test_files_inside_are_named_where_they_lie(self):
+        self.scan(ticks=False)
+        shown = self.shown()
+        offered = {shown["Уроки/Весна/" + "3" * 32 + ".pdf"], shown["Уроки/Весна/wisdomx.pdf"]}
+        self.assertEqual(offered, {"Дыхание и крепкий сон.pdf", "Дыхание и крепкий сон (2).pdf"})
+        for name in ("3" * 32, "wisdomx"):
+            self.tick(self.window.rename_table, name)
+        self.window.do_rename()
+        self.assertEqual({p.name for p in self.inner.iterdir()}, offered, "renamed in its own folder")
+        self.assertEqual(self.window.rename_table.checked(), [])
+        table = self.window.move_table
+        self.assertFalse([r for r in self.rows(table) if "Дыхание и крепкий" in r[0]], "nothing leaves its folder")
+
+    def test_hidden_and_system_folders_are_left_alone(self):
+        for folder in (".cache", "$RECYCLE.BIN", "System Volume Information"):
+            (self.downloads / folder).mkdir()
+            samples.video(self.downloads / folder / "videoplayback.mp4", seconds=1)
+        self.scan(ticks=False)
+        self.assertFalse([name for name in self.shown() if "videoplayback" in name])
+
+    def tick(self, table, part):
+        line = next(n for n, cells in enumerate(self.rows(table)) if part in cells[0])
+        table.item(line, 0).setCheckState(Qt.CheckState.Checked)
+
+    def test_a_number_at_the_start_stays(self):
+        self.assertEqual(names.keep_number("02 intro", "Дыхание.mp4"), "02 - Дыхание.mp4")
+        self.assertEqual(names.keep_number("2026.01.02", "Дыхание.mp4"), "Дыхание.mp4")
+
+
+class TheReadButton(Windowed):
+    def setUp(self):
+        super().setUp()
+        for name, shade in (("videoplayback.mp4", 40), ("videoplayback (2).mp4", 80), ("Мягкая растяжка.mp4", 120)):
+            samples.video(self.downloads / name, seconds=1, shade=shade)
+        self.reader = FakeReader()
+        self.reader.screens["videoplayback.mp4"] = lines(("Здоровая спина без боли", 0.09, 0.3))
+        self.window.reader = self.reader
+
+    def row(self, name):
+        return next(r for r in self.rows(self.window.rename_table) if r[0] == name)
+
+    def tick(self, name):
+        line = [r[0] for r in self.rows(self.window.rename_table)].index(name)
+        self.window.rename_table.item(line, 0).setCheckState(Qt.CheckState.Checked)
+
+    def read(self):
+        self.window.read_videos()
+        self.wait()
+
+    def test_download_names_are_read(self):
+        self.assertFalse(self.window.read_button.isEnabled())
+        self.scan(ticks=False)
+        self.assertEqual(self.row("videoplayback (2).mp4")[1:], ["", "not read yet"])
+        self.read()
+        self.assertEqual(self.row("videoplayback.mp4")[1], "Здоровая спина без боли.mp4")
+        self.assertEqual(self.row("videoplayback (2).mp4")[1:], ["", "no title found in the file"])
+        self.assertTrue(self.window.read_button.isEnabled(), "never greyed out over a list of files")
+        asked = len(self.reader.asked)
+        self.read()  # nothing new: it says what to do
+        self.assertEqual(len(self.reader.asked), asked)
+        self.assertIn("Tick", self.window.status.text())
+
+    def test_a_ticked_file_is_read_again_and_keeps_no_tick(self):
+        self.scan(ticks=False)
+        self.read()
+        self.reader.screens["videoplayback (2).mp4"] = lines(("Крепкий сон без лекарств", 0.09, 0.3))
+        self.tick("videoplayback (2).mp4")
+        self.assertIn("(1)", self.window.read_button.text())
+        self.assertEqual(self.window.read_button.objectName(), "primary", "the button lights up")
+        self.assertFalse(self.window.rename_button.isEnabled(), "the same name is not a rename")
+        self.tick("Мягкая растяжка.mp4")
+        self.assertIn("(2)", self.window.read_button.text())
+        self.window._show_again()
+        self.assertTrue(self.ticked(self.window.rename_table, "Мягкая растяжка.mp4"))
+        self.read()
+        self.assertEqual(self.row("videoplayback (2).mp4")[1], "Крепкий сон без лекарств.mp4")
+        self.assertEqual(self.window.rename_table.checked(), [])
+
+
+@unittest.skipIf(any(not path.is_file() for _, path, _ in models.wanted(speech=False)),
+                 "the text recognition files are not downloaded")
+class RealScannedPage(Temporary):
+    def test_the_title_is_read_from_the_picture(self):
+        picture_pdf(self.root / "scan.pdf", "Здоровая спина без боли")
+        with mock.patch.dict(os.environ, {"DOWNLOADS_CLEANER_MODELS": str(REAL_MODELS)}):
+            found = content.read(self.root / "scan.pdf", 0.0, content.Reader(), {})
+        self.assertEqual((found.source, found.title), ("page", "Здоровая спина без боли"))
+
+
+class CopiesGetNames(Windowed):
+    HASH = "0f8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d.pdf"
+
+    def setUp(self):
+        super().setUp()
+        russian_pdf(self.downloads / "Анна Бонина - Дыхание.pdf", "Дыхание")
+        shutil.copy2(self.downloads / "Анна Бонина - Дыхание.pdf", self.downloads / self.HASH)
+
+    def row(self, name):
+        return next(r for r in self.rows(self.window.rename_table) if r[0] == name)
+
+    def tick(self, table, name):
+        line = next(n for n, cells in enumerate(self.rows(table)) if cells[0].startswith(name))
+        table.item(line, 0).setCheckState(Qt.CheckState.Checked)
+
+    def test_a_copy_is_named_renamed_and_still_deletable(self):
+        self.scan(ticks=False)
+        shown = self.row(self.HASH)
+        self.assertEqual(shown[1], "Анна Бонина - Дыхание (2).pdf")
+        self.assertIn("a copy", shown[2])
+        self.assertFalse(self.ticked(self.window.rename_table, self.HASH))
+        self.tick(self.window.rename_table, self.HASH)
+        self.window.do_rename()
+        self.assertTrue((self.downloads / "Анна Бонина - Дыхание (2).pdf").exists())
+        self.tick(self.window.copy_table, "Анна Бонина - Дыхание (2).pdf")
+        self.delete()
+        self.assertEqual(self.deleted, ["Анна Бонина - Дыхание (2).pdf"])
+        self.assertTrue((self.downloads / "Анна Бонина - Дыхание.pdf").exists())
+
+    def test_two_copies_get_two_different_names(self):
+        shutil.copy2(self.downloads / self.HASH, self.downloads / ("1" * 32 + ".pdf"))
+        self.scan(ticks=False)
+        offered = {self.row(name)[1] for name in (self.HASH, "1" * 32 + ".pdf")}
+        self.assertEqual(offered, {"Анна Бонина - Дыхание (2).pdf", "Анна Бонина - Дыхание (3).pdf"})
+        self.window._show_again()
+        self.assertEqual({self.row(name)[1] for name in (self.HASH, "1" * 32 + ".pdf")}, offered)
+
+    def test_a_scan_is_read_when_the_button_is_pressed(self):
+        picture_pdf(self.downloads / ("2" * 32 + ".pdf"), "x")
+        reader = FakeReader()
+        reader.screens["2" * 32 + ".pdf"] = lines(("Здоровая спина без боли", 0.06, 0.2))
+        reader.pages = lambda path: reader.screen(path, 0)
+        self.window.reader = reader
+        self.scan(ticks=False)
+        self.window.read_videos()
+        self.wait()
+        self.assertEqual(self.row("2" * 32 + ".pdf")[1:],
+                         ["Здоровая спина без боли.pdf", "read from the picture of the first page, check"])
+
+
+if __name__ == "__main__":
+    unittest.main()

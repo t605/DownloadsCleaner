@@ -44,6 +44,10 @@ INITIAL = re.compile(r"^[A-ZА-ЯЁ]\.(?:[A-ZА-ЯЁ]\.)?$")
 WORD = re.compile(r"^(?:[A-ZА-ЯЁ][a-zа-яё'’]+(?:-[A-ZА-ЯЁ][a-zа-яё'’]+)?|[\u0590-\u05FF'\"׳]{2,})$")
 
 
+# a title must not end with one of these: the rest of it was on another line
+DANGLING = set("по на в во и с со к ко о об от для из за под при без или а но у не как это".split())
+
+
 def norm(text: str) -> str:
     return " ".join(text.lower().replace("ё", "е").split())
 
@@ -164,6 +168,10 @@ def is_meaningless(stem: str) -> bool:
     text = stem.strip()
     if re.fullmatch(r"(?:vid|img|video|document|doc|file|download|scan|telegram|photo)?[\s_\-]*[\d\-_ .()]*", text, re.I):
         return True
+    # the name a browser or a recorder gives by itself: "videoplayback (2)", "untitled"
+    if re.fullmatch(r"(?:videoplayback|video[\s_\-]?download|untitled|unnamed|output|movie|clip|audio|screen[\s_\-]?record"
+                    r"(?:ing)?|без названия|видео)[\s_\-]*[\d\-_ .()]*", text, re.I):
+        return True
     # "webinar 2846281": a service word and a long number; "Вебинар 3" is left alone
     service = re.fullmatch(r"(?:webinar|вебинар|vebinar|recording|запись|zapis|zoom|meeting|meet|rec)[\s_\-]*([\d\-_ .()]*)", text, re.I)
     if service and sum(c.isdigit() for c in service.group(1)) >= 5:
@@ -211,9 +219,13 @@ def split_author_title(stem: str, kind: str, known: dict):
         if len(author) <= 2:  # only the leading word: "ли" may come again as an ordinary word
             rest = re.sub(rf"(?i)^\W*{re.escape(author)}(?!\w)", "", text)
         else:
-            rest = re.sub(rf"(?i)(?<!\w){re.escape(author)}(?!\w)", "", text)
+            rest = text
+            for first in re.findall(rf"(?i)(\w+)\s+{re.escape(author)}(?!\w)", text):
+                if norm(first) in FIRST_NAMES:  # "Михаил Федоров": the whole name goes, not half of it
+                    rest = re.sub(rf"(?i)(?<!\w){first}\s+{re.escape(author)}(?!\w)", "", rest)
+            rest = re.sub(rf"(?i)(?<!\w){re.escape(author)}(?!\w)", "", rest)
         # brackets stay unless nothing is left inside: "(2026.12.26 18 29)" is part of the title
-        rest = re.sub(r"\(\s*\)", "", rest).strip(" .-,")
+        rest = re.sub(r"\(\s*\)", "", re.sub(r"\s{2,}", " ", rest)).strip(" .-,")
         if rest != text and len(rest) > 3:
             title = re.sub(r"\s+", " ", rest)
         return author, title
@@ -248,3 +260,74 @@ def parse_final(name: str, kind: str, known: dict) -> str:
         if separator == ". " and re.search(r"(?:^|[\s.])[A-ZА-ЯЁ]$", left):
             continue
         return left
+
+
+def trim_dangling(title: str) -> str:
+    words = title.split()
+    while len(words) > 1 and words[-1].lower() in DANGLING:
+        words.pop()
+    return " ".join(words).rstrip(" ,;:-—–")
+
+
+def is_code(stem: str) -> bool:
+    """A file name that does not say what is inside: a hash, a number, or one Latin word or slug
+    such as "wisdomx" or "lesson-original-cut"."""
+    if is_meaningless(stem) or is_meaningless(clean_stem(stem)):
+        return True
+    return " " not in stem.strip() and len(stem) >= 6 and not re.search("[а-яё\u0590-\u05ff]", stem, re.I) \
+        and bool(re.search("[a-z]{3}", stem, re.I))
+
+
+def says_only_who_and_when(stem: str, known: dict) -> bool:
+    """"Имя Фамилия (2026.01.02 10 00)": a person and a date, but nothing about what it is."""
+    rest = " ".join(re.sub(r"[\d_.,()\[\]\-—–]+", " ", stem).split())
+    return bool(re.search(r"\d", stem)) and len(rest.split()) == 2 and looks_like_person(rest, known)
+
+
+def _genitive(name: str) -> str:
+    """"Светлана" -> "Светланы", "Иван" -> "Ивана"."""
+    odd = {"павел": "павла", "лев": "льва", "пётр": "петра", "петр": "петра", "любовь": "любови"}
+    if name in odd:
+        return odd[name]
+    if name.endswith("а"):
+        return name[:-1] + ("и" if name[-2] in "гкхжчшщ" else "ы")
+    if name.endswith("я"):
+        return name[:-1] + "и"
+    if name.endswith(("й", "ь")):
+        return name[:-1] + "я"
+    return name + "а"
+
+
+_GENITIVE = {_genitive(n): n for n in FIRST_NAMES if re.match("[а-яё]", n)}
+_FEMALE = {n for n in FIRST_NAMES if n.endswith(("а", "я", "овь"))} - {"никита", "илья"}
+_LABEL = re.compile(r"(?i)\b(?:вебинар|запись|эфир|лекция|семинар|встреча|мастер[ -]класс)\w*\b")
+
+
+def speaker_in_label(stem: str) -> str:
+    """"запись вебинара Светланы Крыловой от 10.04" -> "Светлана Крылова"."""
+    text = clean_stem(stem)
+    if not _LABEL.search(text):
+        return ""
+    words = re.findall(r"[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)?", text)
+    for first, last in zip(words, words[1:]):
+        if f"{first} {last}" not in text or norm(last) in NOT_NAMES:
+            continue
+        low = first.lower()
+        if low in FIRST_NAMES:
+            return f"{first} {last}"
+        name = _GENITIVE.get(low)
+        if not name:
+            continue
+        if name in _FEMALE:
+            surname = re.sub(r"ской$", "ская", last) if last.endswith("ской") else re.sub(r"ой$", "а", last)
+        else:
+            surname = re.sub(r"(ск|цк)ого$", r"\1ий", last)
+            surname = re.sub(r"(?<=ов|ев|ин|ын|ёв)а$", "", surname)
+        return f"{name.capitalize()} {surname}"
+    return ""
+
+
+def keep_number(stem: str, name: str) -> str:
+    """"02 intro" stays the second one: a lesson number at the start goes on into the new name."""
+    match = re.match(r"(\d{1,3})(?=$|[\s._\-)])", stem)
+    return name if not match or name.startswith(match.group(1)) else f"{match.group(1)} - {name}"

@@ -113,7 +113,7 @@ class A04WebinarNames(Windowed):
         self.put("webinar 2846281.mp4")
         self.scan()
         rows = {row[0]: row[1:] for row in self.rows(self.window.rename_table)}
-        self.assertEqual(rows["webinar 2846281.mp4"], ["", "unclear name, type it in"])
+        self.assertEqual(rows["webinar 2846281.mp4"], ["", "not read yet"])
         self.assertFalse(self.ticked(self.window.rename_table, "webinar 2846281.mp4"))
         self.typed("webinar 2846281.mp4", "Ли. Вебинар о спине")
         self.window.do_rename()

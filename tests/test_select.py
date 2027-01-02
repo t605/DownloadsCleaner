@@ -67,7 +67,9 @@ class SelectAll(Windowed):
         for key, ticked, may in zip(table._keys, self.boxes(table), table._selectable):
             self.assertEqual(ticked, may, key.name)
         copies = {r.remove.name for r in self.window.removals}
-        self.assertFalse(copies & {i.name for i in table.checked()}, "a copy is handled on its own tab first")
+        named = {i.name: i.proposed for i in table.checked()}
+        self.assertTrue(copies & set(named), "a copy is renamed like any other file")
+        self.assertEqual(len({name.lower() for name in named.values()}), len(named), "and gets its own name")
         self.clear_then_tick_one(table, self.window.rename_button)
         self.window._show_again()  # the choice survives a redraw
         self.assertEqual(len(table.checked()), 1)

@@ -1,5 +1,6 @@
-"""Reads a video itself: the text on its pictures (OCR) and the words spoken at the start and at the
-end. Everything runs on this computer. What it finds is a suggestion: the person decides."""
+"""Reads the file itself when its name does not say what is inside: for a video the text on its pictures
+(OCR) and the words spoken in it, for a scanned PDF the picture of its first pages. Everything runs on
+this computer. What it finds is a suggestion: the person decides."""
 import json
 import os
 import re
@@ -15,7 +16,13 @@ PICTURE_PLACES = (0.25, 0.5)
 LISTEN = 60             # seconds of speech at the start, and at the end if needed
 VOWEL = re.compile(r"(?i)[аеёиоуыэюяaeiouy]")
 SMALLEST_TITLE = 0.035  # of the picture's height: smaller text is not a title
+SMALL_TITLE = 0.018     # a second look, when nothing that large is there
 TITLE_LIMIT = 80
+MORE_PLACES = (0.2, 0.45, 0.7)  # more places to listen to, when no title was said
+READ_RULES = "2"        # files read by older rules are read again
+# what every webinar says, whatever it is about
+CHATTER = ("добрый вечер утро здравствуйте привет слышно видно напишите пишите чатик ребята друзья будем смотрите "
+           "понимаете вопросы вебинар значит спасибо сейчас сегодня пожалуйста минуту запись эфир").split()
 
 NOISE = re.compile(r"(?i)https?:|www\.|@|\.(?:com|ru|us|org)\b|\bzoom\b|участник|чат\b|демонстрац|"
                    r"идет запись|идёт запись|recording|participants|you are|share screen|включить|выключить")
@@ -46,12 +53,12 @@ class Line:
 class Found:
     title: str = ""
     author: str = ""
-    source: str = ""    # "screen" or "speech"
+    source: str = ""    # "screen", "page", "speech" or "words"
     heard: str = ""     # what was read, so that the person can name the file from it
 
 
 def wants_reading(item) -> bool:
-    return item.kind == "video" and not item.gone and (item.unclear or bool(WEBINAR.search(item.path.stem)))
+    return item.kind in ("video", "pdf") and not item.gone and item.needs_reading
 
 
 # ---------------- making sense of what was read
@@ -76,6 +83,8 @@ def person_in(text: str) -> str:
         return ""
     if not all(names.WORD.match(w) or names.INITIAL.match(w) for w in words):
         return ""
+    if len({bool(re.search("[а-яё]", w, re.I)) for w in words if not names.INITIAL.match(w)}) > 1:
+        return ""  # half Russian, half Latin letters: recognition noise, not a name
     if any(names.norm(w) in names.NOT_NAMES for w in words):
         return ""
     known_first = any(names.norm(w) in names.FIRST_NAMES for w in words)
@@ -91,7 +100,7 @@ def tidy(title: str) -> str:
     return title[:1].upper() + title[1:]
 
 
-def from_screen(lines, known: dict):
+def from_screen(lines, known: dict, smallest=SMALLEST_TITLE):
     """(title, author) from the text on the pictures: the largest words are the title."""
     lines = [l for l in lines if l.confidence >= 55]
     author = names.find_known(" . ".join(l.text for l in lines), known)
@@ -103,14 +112,20 @@ def from_screen(lines, known: dict):
         if not usable:
             continue
         largest = max(usable, key=lambda l: l.height)
-        if largest.height < SMALLEST_TITLE:
+        if largest.height < smallest:
             continue
         block = [largest]
         for line in sorted(usable, key=lambda l: abs(l.top - largest.top)):
             close = any(abs(line.top - other.top) < 2.2 * largest.height for other in block)
             if line is not largest and line.height >= 0.7 * largest.height and close:
                 block.append(line)
-        title = tidy(" ".join(l.text for l in sorted(block, key=lambda l: l.top)))
+        block.sort(key=lambda l: l.top)
+        while block[-1].text.split()[-1].lower() in names.DANGLING:  # the sentence goes on below
+            below = [l for l in usable if l not in block and 0 < l.top - block[-1].top < 3 * largest.height]
+            if not below:
+                break
+            block.append(min(below, key=lambda l: l.top))
+        title = tidy(names.trim_dangling(" ".join(l.text for l in block)))
         if len(title.split()) >= 2 or len(title) >= 10:
             blocks.append((title, largest.height))
     if not blocks:
@@ -136,28 +151,64 @@ def from_speech(text: str, known: dict):
     return "", author
 
 
+def frequent_words(text: str) -> str:
+    """The topic in a few words: what is said again and again and is rare in everyday Russian."""
+    from .translit import _zipf
+    seen = {}
+    for word in re.findall(r"[а-яё]{5,}", text.lower()):
+        seen.setdefault(word[:5], []).append(word)  # the same word in its different endings
+    rated = []
+    for words in seen.values():
+        best = max(sorted(set(words)), key=lambda w: (_zipf(w), -len(w)))
+        common = _zipf(best)
+        if len(words) >= 3 and 1.5 < common < 5.25 and words[0][:5] not in {w[:5] for w in CHATTER}:
+            rated.append((len(words) * (6 - common), best))
+    chosen = [word for _, word in sorted(rated, key=lambda r: (-r[0], r[1]))[:3]]
+    return ", ".join(chosen).capitalize() if len(chosen) >= 2 else ""
+
+
 def read(path, duration: float, reader, known: dict) -> Found:
-    """The pictures first; speech when they give no title, or no author."""
-    lines = reader.screen(path, duration)
+    """The pictures first; speech when they give no title, or no author. A scanned PDF has only pictures."""
+    pdf = os.path.splitext(str(path))[1].lower() in names.PDF_EXT
+    lines = reader.pages(path) if pdf else reader.screen(path, duration)
     title, author = from_screen(lines, known)
+    if not title:
+        title, second = from_screen(lines, known, SMALL_TITLE)
+        author = author or second
     heard = []
     shown = " · ".join(dict.fromkeys(l.text for l in lines if l.confidence >= 55 and _is_text(l.text)))
     if shown:
         heard.append(tr("На экране: {text}", text=shown[:200]))
-    source = "screen" if title else ""
-    if not title or not author:
-        starts = [0.0] + ([duration - LISTEN] if duration > 2 * LISTEN else [])
-        for start in starts:
+    source = ("page" if pdf else "screen") if title else ""
+    if not pdf and (not title or not author):
+        said = []  # everything that was listened to
+
+        def listen(start: float):
             cancel.check()
             text = reader.speech(path, start, LISTEN)
             if text:
+                said.append(text)
                 heard.append(tr("Речь: {text}", text=text[:300]))
-            spoken, speaker = from_speech(text, known)
+            return from_speech(text, known)
+
+        for start in [0.0] + ([duration - LISTEN] if duration > 2 * LISTEN else []):
+            spoken, speaker = listen(start)
             author = author or speaker
             if not title and spoken:
                 title, source = spoken, "speech"
             if title:
                 break  # the end of the recording is only listened to when there is still no title
+        if not title:  # nobody announced the topic: listen in more places, then take what is talked about
+            for place in MORE_PLACES:
+                if LISTEN < duration * place < duration - 2 * LISTEN:
+                    spoken, speaker = listen(duration * place)
+                    author = author or speaker
+                    if spoken:
+                        title, source = spoken, "speech"
+                        break
+        if not title:
+            title = frequent_words(" ".join(said))
+            source = "words" if title else ""
     return Found(title, author, source, "\n".join(heard))
 
 
@@ -165,33 +216,36 @@ def read(path, duration: float, reader, known: dict) -> Found:
 
 def proposal(item, found: Found, taken) -> str:
     """The new file name. taken(name) says that another file has or wants it."""
-    author = found.author if found.author and names.plausible_typed(found.author) else ""
+    author = item.author  # what the file name itself says wins over what was read
+    if not author and found.author and names.plausible_typed(found.author):
+        author = found.author
     title = found.title
     if author:
         title = tidy(re.sub(rf"(?i)(?<!\w){re.escape(author)}(?!\w)", "", title)) or found.title
-    name = names.build_name("video", author, title, item.path.suffix)
+    name = names.build_name(item.kind, author, title, item.path.suffix)
     date = re.search(r"\d{4}[.\-]\d\d[.\-]\d\d|\d\d\.\d\d(?:\.\d{4})?", item.path.stem)
     if date and taken(name):
-        name = names.build_name("video", author, f"{title} ({date.group(0)})", item.path.suffix)
-    return name
+        name = names.build_name(item.kind, author, f"{title} ({date.group(0)})", item.path.suffix)
+    return names.keep_number(item.path.stem, name)
 
 
 def apply(item, found: Found, taken):
     item.heard, item.seen = found.heard, True
     if not found.title:
-        item.note, item.guess = tr("в видео название не найдено"), True
+        item.note, item.guess = tr("в файле название не найдено"), True
         return
     item.proposed = proposal(item, found, taken)
-    item.author = names.parse_final(item.proposed, "video", {})
-    item.guess, item.unclear = True, False  # never ticked by itself
-    item.note = tr("из видео (текст на экране), проверьте") if found.source == "screen" \
-        else tr("из видео (речь), проверьте")
+    item.author = names.parse_final(item.proposed, item.kind, {})
+    item.guess, item.unclear = True, False
+    item.note = {"screen": tr("из видео (текст на экране), проверьте"), "speech": tr("из видео (речь), проверьте"),
+                 "words": tr("из часто звучащих в видео слов, проверьте"),
+                 "page": tr("с картинки первой страницы, проверьте")}[found.source]
 
 
 # ---------------- what was already read stays read
 
 def _key(item) -> str:
-    return f"{os.path.normcase(str(item.path))}|{item.size}|{int(item.mtime)}"
+    return f"{READ_RULES}|{os.path.normcase(str(item.path))}|{item.size}|{int(item.mtime)}"
 
 
 def _cache_file():
@@ -236,13 +290,20 @@ class Reader:
     def download(self, progress=None):
         models.download(progress)
 
+    def pages(self, path):
+        """The text seen on the first pages of a PDF."""
+        return self._recognise(page_pictures(path))
+
     def screen(self, path, duration: float):
+        return self._recognise(pictures(path, duration))
+
+    def _recognise(self, shown):
         import tesserocr
         if self.ocr is None:
             self.ocr = tesserocr.PyTessBaseAPI(path=str(models.ocr_folder()) + os.sep, lang="rus+eng",
                                                psm=tesserocr.PSM.SPARSE_TEXT)
         lines = []
-        for number, picture in enumerate(pictures(path, duration)):
+        for number, picture in enumerate(shown):
             cancel.check()
             data, width, height, stride = picture
             self.ocr.SetImageBytes(data, width, height, 1, stride)
@@ -273,6 +334,21 @@ class Reader:
             cancel.check()
             said.append(segment.text.strip())
         return " ".join(said).strip()
+
+
+def page_pictures(path, count=2):
+    """The first pages of a PDF as grey pictures, like pictures() gives them for a video."""
+    import pypdfium2
+    document = pypdfium2.PdfDocument(str(path))
+    try:
+        for number in range(min(count, len(document))):
+            cancel.check()
+            page = document[number]
+            width, height = page.get_size()
+            bitmap = page.render(scale=min(6.0, 1800 / max(width, height, 1)), grayscale=True)
+            yield bytes(bitmap.buffer), bitmap.width, bitmap.height, bitmap.stride
+    finally:
+        document.close()
 
 
 def pictures(path, duration: float):
