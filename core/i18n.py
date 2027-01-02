@@ -205,6 +205,20 @@ TABLE = {
     "имя ещё не изменено": ("not renamed yet", "השם עדיין לא שונה"),
     "новая папка": ("new folder", "תיקייה חדשה"),
     "одна серия": ("one series", "סדרה אחת"),
+    "одно название для серии, проверьте": ("one name for the series, check it", "שם אחד לסדרה, בדקו"),
+    "похоже на серию «{title}», проверьте": ("looks like the series «{title}», check it",
+                                             "נראה כמו הסדרה «{title}», בדקו"),
+    "сокращение не раскрыто: {words}": ("shortened word not resolved: {words}", "קיצור שלא פוענח: {words}"),
+    "названия написаны полностью, проверьте": ("shortened words written out, check it", "הקיצורים נכתבו במלואם, בדקו"),
+    "названия написаны полностью по содержимому, проверьте": (
+        "written out from what the file says, check it", "נכתב במלואו לפי תוכן הקובץ, בדקו"),
+    "исправлена опечатка, проверьте": ("a typo corrected, check it", "תוקנה שגיאת כתיב, בדקו"),
+    "та же запись; файлы в папках программа не удаляет": (
+        "same recording; the program does not delete files inside folders",
+        "אותה הקלטה; התוכנה לא מוחקת קבצים בתוך תיקיות"),
+    "та же запись, что и файл из папки (сверены звук и кадры)": (
+        "same recording as the file in the folder (sound and pictures compared)",
+        "אותה הקלטה כמו הקובץ שבתיקייה (הקול והתמונות הושוו)"),
     "Сверяю записи: {name}": ("Comparing recordings: {name}", "משווה הקלטות: {name}"),
     "разные записи: звук или кадры не совпадают": ("different recordings: the sound or the pictures differ",
                                                    "הקלטות שונות: הקול או התמונות שונים"),

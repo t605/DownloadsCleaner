@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QMessageBox, QCheckBox, QDialogButt
 
 from core import i18n
 from core.i18n import tr
-from core import actions, cancel, content, dupes, folders, names, onkey, paths, scan, state
+from core import actions, cancel, content, dupes, expand, folders, names, onkey, paths, scan, state, typos
 from core import meta
 from core.journal import Journal
 from core.recycle import no_recycle_bin, to_recycle_bin
@@ -443,6 +443,9 @@ class MainWindow(Backdrop):
             inner, others, left = scan.below(folder, patterns, known, processed, progress)
             removals, unclear = dupes.find(items, progress, inner + others)
             items, skipped = items + inner, skipped + left
+            typos.fix(items)
+            expand.fix(items)
+            folders.unify(folder, items)
             scan.name_copies(removals, items)
             return items, skipped, known, removals, unclear
 
@@ -606,13 +609,23 @@ class MainWindow(Backdrop):
             scan.name_copies(self.removals, self.items)
             self._refresh()
 
+        def settle():  # what one file said also names the other days of its course
+            before = {id(i): i.proposed for i in self.items}
+            folders.unify(self.root, self.items)
+            for item in self.items:
+                if item.proposed != before[id(item)]:
+                    self.ticked.discard(("r", id(item)))  # never a tick on a name nobody has seen
+            self._refresh()
+
         def done(_):
             show()
+            settle()
             self.say(tr("Названия найдены: {count} из {total}. Проверьте их и поставьте галочки.",
                         count=found_count[0], total=len(chosen)))
 
         def stopped():
             show()  # what was already read is not thrown away
+            settle()
             self.say(tr("Остановлено. Ничего не изменено."), True)
 
         self._start(job, done, stopped, step=show)

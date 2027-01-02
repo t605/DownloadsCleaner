@@ -46,6 +46,8 @@ The Linux build of version 1.6.1 has not been tried by hand on a Linux computer 
      "Author. Title" (video) or "Author - Title" (PDF). Press "Confirm renaming".
   5. "By folders" tab: check the folders, tick the rows and press "Confirm sorting".
      Numbered files of one course are offered one folder with the course's title.
+     Shortened or misspelt names are written out when the folder or the file confirms the words.
+     A large folder takes long the first time; what was compared is kept for the next run.
   6. "No author" tab: use one of the two buttons to move these files into a separate folder.
      Until you press it, they stay where they are.
   7. "Summary" tab: what was done, what was skipped and why. "Open the log" lists every action.

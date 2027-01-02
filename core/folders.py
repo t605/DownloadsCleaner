@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import names
+from .i18n import tr
 from .paths import is_link
 from .scan import NO_AUTHOR_PDF, NO_AUTHOR_VIDEO, SERVICE_DIRS, COURSERA, excluded
 
@@ -60,6 +61,8 @@ def _parts(item, authors):
         if word in authors:
             stem = _signed(authors[word]).sub(" | ", stem)
     stem = DATE.sub(" | ", stem)
+    stem = re.sub(r"(\d)(?=[^\W\d_]{3,})", r"\1 ", stem)     # "5секрет" -> "5 секрет"
+    stem = re.sub(r"\s+\.(?=\s)", ".", stem)                  # "секрет . здоровья"
     match = NUMBER.search(stem)
     number = int(next(g for g in match.groups() if g)) if match else None
     pieces = []
@@ -114,7 +117,10 @@ def series(items, authors=()):
 
     held = {plain: holders(words) for plain, words in candidates.items()}
     taken, result = set(), []
-    for plain in sorted(candidates, key=lambda p: (-len(held[p]), -len(p), p)):
+    def days(plain):
+        return len({parsed[key][1] for key in held[plain]} - {None})
+
+    for plain in sorted(candidates, key=lambda p: (-days(p), -len(p), -len(held[p]), p)):
         members = {key: words for key, words in held[plain].items() if key not in taken}
         if len({parsed[key][1] for key in members} - {None}) < 2:
             continue
@@ -127,6 +133,99 @@ def series(items, authors=()):
         title = names.sanitize_length(names.sanitize(title[:1].upper() + title[1:]))
         result.append((title, [parsed[key][0] for key in members]))
     return result
+
+
+def _words_of(item, surnames):
+    """(number, every word of the name without the author, the date and the day)."""
+    number, pieces = _parts(item, surnames)
+    words, seen = [], set()
+    for piece in pieces:  # a part and the beginnings of it share their words
+        if id(piece[0]) not in seen:
+            seen.update(map(id, piece))
+            words += piece
+    return number, words
+
+
+def _alike_word(a, b) -> bool:
+    """One word: equal, shortened, or with one letter slipped."""
+    if _same(a, b) or min(len(a[0]), len(b[0])) >= 4 and (a[0].startswith(b[0]) or b[0].startswith(a[0])):
+        return True
+    short, long = sorted((a[0], b[0]), key=len)
+    if len(short) < 5 or len(long) - len(short) > 1:
+        return False
+    at = next((i for i, (x, y) in enumerate(zip(short, long)) if x != y), len(short))
+    return short[at + (len(short) == len(long)):] == long[at + 1:]
+
+
+def _best(variants) -> str:
+    """The spelling to keep: a whole known word before a shortened one, the longer one before the shorter."""
+    from .translit import _zipf
+    word = max(variants, key=lambda w: (bool(_zipf(w[0])), not w[1], len(w[0])))
+    return word[2].rstrip(".,:;!?") if not word[1] or _zipf(word[0]) else word[2]
+
+
+def _surnames(folder: Path, items):
+    surnames = {names.surname_of(i.author) for i in items if i.author}
+    return sorted(surnames | {name for name in {folder.name, *(i.path.parent.name for i in items)}
+                              if names.WORD.match(name)})
+
+
+def unify(folder: Path, items):
+    """The days of one course get one and the same name: "Автор. Название. День 2"."""
+    places = {}
+    for item in items:
+        if not item.gone and item.kind == "video" and "typed" not in item.cache:
+            places.setdefault(item.below, []).append(item)
+    for below, here in places.items():
+        surnames = _surnames(Path(folder), here)
+        table = {name.lower(): name for name in surnames}
+        words = {id(i): _words_of(i, table) for i in here}
+        starts = {id(i): {w[0][:3] for w in words[id(i)][1]} for i in here}
+        clusters = []  # numbered files whose whole names say the same, but for slips and shortened words
+        alike, starting = {}, {}  # a big folder: compare only names of one length that begin alike
+        for item in here:
+            own = words[id(item)][1]
+            if own:
+                starting.setdefault(own[0][0][:3], []).append(item)
+        for item in here:
+            number, own = words[id(item)]
+            if number is None or len(own) < 2:
+                continue
+            bucket = alike.setdefault((len(own), own[0][0][:3]), [])
+            for cluster in bucket:
+                first = words[id(cluster[0])][1]
+                if len(first) == len(own) and all(map(_alike_word, own, first)):
+                    cluster.append(item)
+                    break
+            else:
+                clusters.append([item])
+                bucket.append(clusters[-1])
+        for cluster in clusters:
+            if len({words[id(i)][0] for i in cluster}) < 2:
+                continue
+            spelled = " ".join(_best(column) for column in zip(*(words[id(i)][1] for i in cluster)))
+            spelled = (spelled[:1].upper() + spelled[1:]).rstrip(" .")
+            authors = {i.author for i in cluster if i.author} or \
+                {s for s in surnames for i in cluster if s.lower() in i.name.lower()}
+            author = authors.pop() if len(authors) == 1 else ""
+            for item in cluster:
+                name = names.build_name(item.kind, author, f"{spelled}. День {words[id(item)][0]}", item.path.suffix)
+                if name != item.proposed:
+                    item.proposed, item.guess, item.unclear = name, True, False
+                    item.author = author or item.author
+                    if "short" not in item.cache:
+                        item.note = tr("одно название для серии, проверьте")
+            first = words[id(cluster[0])][1]
+            if len(first) < 4:
+                continue
+            begins = starts[id(cluster[0])]
+            for item in starting.get(first[0][0][:3], ()):  # one word more or less: the same course?
+                other = words[id(item)][1]
+                # a cheap look first: almost every other name shares too few beginnings of words
+                if abs(len(other) - len(first)) > 1 or len(begins - starts[id(item)]) > 1 or item in cluster:
+                    continue
+                if sum(any(_alike_word(a, b) for b in other) for a in first) >= len(first) - 1:
+                    item.note, item.guess = tr("похоже на серию «{title}», проверьте", title=spelled), True
 
 
 def _at_home(folder_name: str, author: str) -> bool:

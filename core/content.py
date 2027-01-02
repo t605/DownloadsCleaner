@@ -6,7 +6,7 @@ import os
 import re
 from dataclasses import asdict, dataclass, replace
 
-from . import cancel, meta, models, names
+from . import cancel, expand, meta, models, names
 from .i18n import tr
 from .paths import data_dir
 
@@ -316,10 +316,15 @@ def proposal(item, found: Found, taken) -> str:
 
 def apply(item, found: Found, taken):
     item.heard, item.seen = found.heard, True
+    if "short" in item.cache and expand.after_reading(item, found):
+        item.author = names.parse_final(item.proposed, item.kind, {})
+        return
     if not found.title:
         item.note, item.guess = tr("в файле название не найдено"), True
         return
     item.proposed = proposal(item, found, taken)
+    if "short" in item.cache:
+        expand.keep_day(item)
     item.author = names.parse_final(item.proposed, item.kind, {})
     item.guess, item.unclear = True, False
     item.note = {"screen": tr("из видео (текст на экране), проверьте"), "speech": tr("из видео (речь), проверьте"),

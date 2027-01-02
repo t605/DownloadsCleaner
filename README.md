@@ -131,6 +131,20 @@ then **Confirm copying**. Subfolders are copied too and the source is never chan
 
 ## The rules it follows
 
+### Names written out
+
+- A shortened word (`крепк.`, `орг-ма`) becomes the full one only when another name in the folder, or the text
+  and speech of the file itself, says which word it is. Otherwise it stays, and the note says so.
+- A slip of the keyboard is corrected when exactly one word fits. A short day mark (`д.2`) becomes `День 2`.
+- Numbered files whose names differ only in such ways get one and the same name.
+- All of these are suggestions: nothing is renamed without a tick.
+
+### Large folders
+
+The first run reads every video that has to be compared, which takes long on hundreds of gigabytes. What was
+found out is kept, so a stopped or repeated run does not read those files again. Full fingerprints are taken
+only of files whose sizes match.
+
 ### Where the author and title come from
 
 1. The file name: `Author. Title`, `Author - Title`, `Title - Name Surname` or `Title (Name Surname)`.
@@ -263,6 +277,9 @@ stays empty and the note says so.
 - Videos of one length are compared by their sound and pictures, so the program says whether they are one
   recording. Identical files in different folders are shown.
 - Codes such as `&quot;` leave the names, and a drive without a Recycle Bin is announced.
+- Names shortened or misspelt by hand are written out, when another name in the folder or the file itself
+  confirms the words; what cannot be confirmed is pointed out. The days of one course get one name.
+- Recordings in folders inside are compared too. What was already compared is kept for the next run.
 
 **1.6.0**
 

@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt
 
 from tests.base import Temporary, Windowed, application
 
-from core import actions, content, dupes, folders, i18n, models, names, samples, scan  # noqa: E402
+from core import actions, content, dupes, expand, facts, folders, i18n, models, names, samples, scan, typos  # noqa: E402
 from core.journal import Journal  # noqa: E402
 from tests.test_read import FakeReader, lines  # noqa: E402
 
@@ -432,6 +432,88 @@ class Series(Temporary):
         items = self.items(("Гибкая шея и плечи, часть 1.pdf", "Гибкая шея и плечи. 2 часть.pdf"))
         self.assertEqual([title for title, members in folders.series(items) if len(members) == 2],
                          ["Гибкая шея и плечи"])
+
+
+class FullNames(Temporary):
+    """Hand-shortened and misspelt names are written out when something in the folder confirms the words."""
+
+    def items(self, *names_):
+        found = []
+        for name in names_:
+            item = scan.Item(self.root / name, 1, 0.0, 0.0, "video")
+            item.proposed = name
+            found.append(item)
+        typos.fix(found)
+        expand.fix(found)
+        return found
+
+    def proposed(self, *names_):
+        return [item.proposed for item in self.items(*names_)]
+
+    def test_shortened_words_take_the_spelling_of_the_other_names(self):
+        self.assertEqual(
+            self.proposed("Безоасное очищение орг-ма д1.mp4", "Безопасное очищение организма д.2..mp4"),
+            ["Безопасное очищение организма. День 1.mp4", "Безопасное очищение организма. День 2.mp4"])
+
+    def test_a_typo_is_corrected(self):
+        self.assertEqual(self.proposed("Дигностика суставов.mp4"), ["Диагностика суставов.mp4"])
+
+    def test_a_cut_word_that_nothing_confirms_is_pointed_out_and_left(self):
+        item = self.items("Гибк. перезагр спины.mp4")[0]
+        self.assertEqual(item.proposed, "Гибк. перезагр спины.mp4")
+        self.assertIn("перезагр", item.note)
+        self.assertTrue(item.needs_reading)
+
+    def test_the_file_itself_can_confirm_the_words(self):
+        item = self.items("Мягкая перезагр спины д.3.mp4")[0]
+        content.apply(item, content.Found("Другое", "", "screen", "Мягкая перезагрузка спины за неделю"),
+                      lambda name: False)
+        self.assertEqual(item.proposed, "Мягкая перезагрузка спины. День 3.mp4")
+
+    def test_a_vitamin_is_not_a_day(self):
+        self.assertEqual(self.proposed("Витамин D3 и сон.mp4"), ["Витамин D3 и сон.mp4"])
+        self.assertEqual(self.proposed("Гибкость D1.mp4", "Гибкость D2.mp4"),
+                         ["Гибкость. День 1.mp4", "Гибкость. День 2.mp4"])
+
+    def test_the_days_of_one_course_get_one_name(self):
+        items = []
+        for name in ("Крылова 5секрет. крепк. сна и отдыха. д.2..mp4", "Крылова 5 секрет. крепкоо сна и отдыха. д.3.mp4",
+                     "Крылова 5 секрет . крепк. сна и отдыха. д.4..mp4",
+                     "Крылова 5 секретов крепкого сна и спокойного отдыха.mp4"):
+            item = scan.Item(self.root / name, 1, 0.0, 0.0, "video")
+            scan.propose(item, {"крылова": "Крылова"})
+            items.append(item)
+        typos.fix(items)
+        expand.fix(items)
+        folders.unify(self.root, items)
+        self.assertEqual([item.proposed for item in items[:3]],
+                         [f"Крылова. 5 секретов крепкого сна и отдыха. День {day}.mp4" for day in (2, 3, 4)])
+        self.assertNotIn("День", items[3].proposed)  # maybe another course: only pointed out
+        self.assertIn("крепкого сна и отдыха", items[3].note)
+
+
+class KeptBetweenRuns(Temporary):
+    def test_a_second_run_does_not_compare_again(self):
+        samples.video(self.root / "Осанка долгая запись.mp4", seconds=20, width=640, height=480, voice=1)
+        samples.video(self.root / "Осанка д.2.mp4", seconds=20, voice=1)
+        first = dupes.find(scan.scan(self.root, [], {})[0])[0]
+        with mock.patch("core.alike.verdict", side_effect=AssertionError("compared again")):
+            again = dupes.find(scan.scan(self.root, [], {})[0])[0]
+        self.assertEqual([r.remove.name for r in again], [r.remove.name for r in first])
+        self.assertTrue(facts.Facts().data)
+
+    def test_recordings_in_folders_are_compared_and_never_deleted(self):
+        found = []
+        for folder, size in (("один", 160), ("два", 640)):
+            (self.root / folder).mkdir()
+            path = self.root / folder / f"Запись {size}.mp4"
+            samples.video(path, seconds=20, width=size, height=480 if size == 640 else 120, voice=1)
+            stat = path.stat()
+            found.append(scan.Item(path, stat.st_size, stat.st_mtime, 0.0, "video", below=folder))
+        removals, unclear = dupes.find([], filed=found)
+        self.assertEqual(removals, [])
+        self.assertEqual([why for _, _, why in unclear],
+                         [i18n.tr("та же запись; файлы в папках программа не удаляет")])
 
 
 if __name__ == "__main__":
