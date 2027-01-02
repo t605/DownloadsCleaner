@@ -109,6 +109,15 @@ def find(items, progress=None, filed=()):
         for same in _groups(group, lambda i: _cached(i, "md5", meta.md5)):
             add(same, tr("полная копия (md5)"), exact=True)
 
+    # identical files that both lie in folders inside: they are shown, never offered for deletion
+    inside = [i for i in filed if i.below and not i.gone and i.size > 0]
+    for group in _groups(inside, lambda i: i.size):
+        cancel.check()
+        if progress:
+            progress(tr("Сравниваю: {name}", name=group[0].name), 0, 0)
+        for same in _groups(group, lambda i: _cached(i, "md5", meta.md5)):
+            unclear.extend((same[0], other, tr("одинаковые файлы в папках")) for other in same[1:])
+
     videos = [i for i in live if i.kind == "video" and id(i) not in removed]
     for number, item in enumerate(videos):
         cancel.check()

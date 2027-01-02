@@ -664,28 +664,27 @@ class MainWindow(Backdrop):
                 self.rename_table.hint(line, item.heard)
 
         def where(item):
-            if item.below:
-                return item.shown
-            return f"{item.path.parent.name}{os.sep}{item.name}" if item.moved else item.name
+            return f"{item.path.parent.name}{os.sep}{item.name}" if item.moved else item.shown
 
         self.copy_table.fill([(r, [f"{r.remove.shown}  ({size_text(r.remove.size)})",
                                    f"{where(r.keep)}  ({size_text(r.keep.size)})", r.reason],
                                ("d", id(r.remove)) in self.ticked, "") for r in pending])
-        self.unclear_table.fill([(None, [a.name, b.name, why], False, "warn")
+        self.unclear_table.fill([(None, [a.shown, b.shown, why], False, "warn")
                                  for a, b, why in self.unclear if not a.gone and not b.gone])
 
         lines = []
-        # only what lies at the top is sorted into folders: a file inside one stays where it is
-        top = [i for i in self.items if not i.below]
-        for move in folders.plan(self.root, top, self.settings["exclusions"], self.settings["keep_in_root"],
+        # a file inside a folder never leaves it: only the files of one course get a folder there
+        for move in folders.plan(self.root, self.items, self.settings["exclusions"], self.settings["keep_in_root"],
                                  self.known):
             copy = move.item is not None and id(move.item) in copies
-            what = move.source.name if move.item else tr("[папка курса] {name}", name=move.source.name)
+            what = move.item.shown if move.item else tr("[папка курса] {name}", name=move.source.name)
             guess = move.item is not None and move.item.guess
             waits = move.item is not None and move.item.proposed != move.item.name
             note = tr("это копия, сначала вкладка «Копии»") if copy else \
                 tr("сначала вкладка «Переименование»") if waits else \
                 tr("автор угадан по тексту, проверьте") if guess else \
+                tr("одна серия, новая папка") if move.series and move.new_folder else \
+                tr("одна серия") if move.series else \
                 tr("новая папка") if move.new_folder else ""
             key = self._move_key(move)
             ticked = not copy and key in self.ticked

@@ -9,7 +9,8 @@ from PySide6.QtCore import Qt
 
 from tests.base import Temporary, Windowed, application
 
-from core import content, dupes, models, names, samples, scan  # noqa: E402
+from core import actions, content, dupes, folders, i18n, models, names, samples, scan  # noqa: E402
+from core.journal import Journal  # noqa: E402
 from tests.test_read import FakeReader, lines  # noqa: E402
 
 REAL_MODELS = models.folder()
@@ -322,6 +323,81 @@ class CopiesGetNames(Windowed):
         self.wait()
         self.assertEqual(self.row("2" * 32 + ".pdf")[1:],
                          ["Здоровая спина без боли.pdf", "read from the picture of the first page, check"])
+
+
+class Series(Temporary):
+    """Files of one course are offered one folder, wherever the day stands in the name."""
+    NAMES = ("Крепкие колени и стопы. День 1 - проверка.mp4",
+             "2-й день - Крепкие колени и стопы в домашних условиях.mp4",
+             "3й день - Крепкие колени и стопы.mp4")
+    TITLE = "Крепкие колени и стопы"
+
+    def items(self, names, below=""):
+        (self.root / below).mkdir(parents=True, exist_ok=True)
+        found = []
+        for name in names:
+            path = self.root / below / name
+            path.write_bytes(name.encode())
+            item = scan.Item(path, path.stat().st_size, 0.0, 0.0, scan.kind_of(path), below=below)
+            item.proposed = name
+            found.append(item)
+        return found
+
+    def test_three_days_of_one_course_get_one_folder(self):
+        items = self.items(self.NAMES + ("Совсем другое занятие.mp4",))
+        moves = folders.plan(self.root, items, [])
+        self.assertEqual({m.item.name: m.folder for m in moves}, {name: self.TITLE for name in self.NAMES})
+        self.assertTrue(all(m.new_folder and m.series for m in moves))
+        for move in moves:
+            self.assertTrue(actions.move(move, self.root, Journal()))
+        self.assertEqual(sorted(p.name for p in (self.root / self.TITLE).iterdir()), sorted(self.NAMES))
+
+    def test_inside_a_folder_the_course_folder_stays_inside_it(self):
+        items = self.items(self.NAMES, below="Разное")
+        moves = folders.plan(self.root, items, [])
+        self.assertEqual({m.folder for m in moves}, {os.path.join("Разное", self.TITLE)})
+        self.assertTrue(actions.move(moves[0], self.root, Journal()))
+        self.assertEqual(moves[0].item.path.parent, self.root / "Разное" / self.TITLE)
+
+    def test_a_folder_of_the_course_is_not_filled_again(self):
+        self.assertEqual(folders.plan(self.root, self.items(self.NAMES, below=self.TITLE), []), [])
+
+    def test_an_existing_folder_of_the_course_is_used(self):
+        items = self.items(self.NAMES)
+        (self.root / self.TITLE.lower()).mkdir()
+        moves = folders.plan(self.root, items, [])
+        self.assertEqual({(m.folder, m.new_folder) for m in moves}, {(self.TITLE.lower(), False)})
+
+    def test_one_day_or_two_courses_are_no_series(self):
+        one = self.items(("Крепкие колени и стопы. День 1.mp4", "Крепкие колени и стопы.mp4"))
+        self.assertEqual(folders.plan(self.root, one, []), [])
+        two = self.items(("Здоровый сон и отдых. День 1.mp4", "Гибкая шея и плечи. День 2.mp4"))
+        self.assertEqual(folders.plan(self.root, two, []), [])
+
+    def test_an_authors_own_folder_gets_course_folders_and_nothing_else(self):
+        self.root = self.root / "Крылова"
+        days = ("Крылова. Крепкие колени и стопы. д.2..mp4", "М. Крылова Крепкие колени  и стопы д.3..mp4",
+                "Крепкие колени и стопы д.1 от0907.mp4")
+        items = self.items(days + ("Крылова. Гибкая шея д.1.mp4",))
+        for item in items:
+            item.author = "Крылова" if "Крылова" in item.name else ""
+        moves = folders.plan(self.root, items, [], ["Крылова"])
+        self.assertEqual({m.item.name: m.folder for m in moves}, {name: "Крепкие колени и стопы" for name in days})
+
+    def test_shortened_words_are_the_same_course(self):
+        items = self.items(("Секр. крепкого сна и отдыха д.1.mp4", "Секреты крепкого сна и отдыха д.2.mp4"))
+        self.assertEqual([title for title, _ in folders.series(items)], ["Секреты крепкого сна и отдыха"])
+
+    def test_identical_files_in_folders_are_shown_and_never_offered_for_deletion(self):
+        inside = self.items(("а.mp4",), below="один") + self.items(("а.mp4",), below="два")
+        removals, unclear = dupes.find([], filed=inside)
+        self.assertEqual(removals, [])
+        self.assertEqual([why for _, _, why in unclear], [i18n.tr("одинаковые файлы в папках")])
+
+    def test_part_and_lesson_numbers_count_too(self):
+        items = self.items(("Гибкая шея и плечи, часть 1.pdf", "Гибкая шея и плечи. 2 часть.pdf"))
+        self.assertEqual([title for title, members in folders.series(items) if len(members) == 2],
+                         ["Гибкая шея и плечи"])
 
 
 if __name__ == "__main__":
