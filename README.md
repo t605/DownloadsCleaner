@@ -48,17 +48,17 @@ and Latin names.
 
 ### Windows
 
-1. Download `DownloadsCleaner-Setup.exe` from the Releases page.
+1. Download `DownloadsCleaner-<version>-Setup.exe` from the Releases page.
 2. Run it and press **Install**. No administrator rights and no Python are needed.
    The program is not code-signed, so Windows may show "Windows protected your PC": press **More info**,
    then **Run anyway**.
 3. To remove it: **Settings > Apps > Installed apps > Downloads Cleaner**. Your settings and logs stay.
 
-Without installing: unzip `DownloadsCleaner.zip` and run `DownloadsCleaner.exe`.
+Without installing: unzip `DownloadsCleaner-<version>.zip` and run `DownloadsCleaner-<version>.exe`.
 
 ### Linux Mint (21 or newer) and Ubuntu
 
-Unpack `DownloadsCleaner-Linux.tar.gz`, then install the package or run it in place. The first start
+Unpack `DownloadsCleaner-<version>-Linux.tar.gz`, then install the package or run it in place. The first start
 downloads the libraries, so it needs internet. Python 3.10 or newer is required.
 
 ```bash
@@ -66,7 +66,7 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.4.1 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.4.2 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
@@ -219,7 +219,7 @@ python tools/make_test_folder.py <empty folder>   # a made-up folder to try the 
 
 A built program checks itself with `DownloadsCleaner.exe --selftest` (exit code 0).
 `--install --quiet` and `--uninstall --quiet` install and remove it without windows.
-`build.bat` runs the tests and builds the Windows files and the Linux package.
+`build.bat` runs the tests and builds `DownloadsCleaner-<version>-Setup.exe`, `DownloadsCleaner-<version>.zip`\nand the Linux package. Ready files of older versions in the release folder go to the Recycle Bin.
 
 ```text
 core/     names, metadata, duplicates, sorting, copying, settings, translations
@@ -236,6 +236,12 @@ for what it can and cannot find there. When a name says nothing and nothing was 
 stays empty and the note says so.
 
 ## What is new
+
+**1.4.2**
+
+- The version is part of the name of every ready file, so that you can tell which one you have.
+- The build moves ready files of older versions to the Recycle Bin.
+- The build no longer fails its text recognition test on a computer where the program was already used.
 
 **1.4.1**
 

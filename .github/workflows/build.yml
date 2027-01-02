@@ -19,6 +19,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
+      - name: Text recognition files where the program itself keeps them, as on a computer that used it
+        run: python -c "from core import models; models.download(speech=False)"
+      - name: Older versions and another file already in the release folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\release | Out-Null
+          'DownloadsCleaner.zip', 'DownloadsCleaner-Setup.exe', 'DownloadsCleaner-1.0.0.zip',
+            'DownloadsCleaner-1.0.0-Setup.exe', 'notes.txt' | ForEach-Object { Set-Content "dist\release\$_" 'old' }
       - name: Run build_release.ps1
         shell: cmd
         run: powershell -NoProfile -ExecutionPolicy Bypass -File build_release.ps1
@@ -26,12 +34,19 @@ jobs:
         id: version
         shell: bash
         run: echo "number=$(python -c 'from core.version import VERSION; print(VERSION)')" >> "$GITHUB_OUTPUT"
+      - name: Only the new version is left, the other file stays
+        shell: pwsh
+        run: |
+          $v = '${{ steps.version.outputs.number }}'
+          $found = @((Get-ChildItem dist\release -File).Name | Sort-Object)
+          $expected = @("DownloadsCleaner-$v-Setup.exe", "DownloadsCleaner-$v.zip", 'notes.txt' | Sort-Object)
+          if (Compare-Object $found $expected) { throw "In the release folder: $($found -join ', ')" }
       - uses: actions/upload-artifact@v4
         with:
           name: DownloadsCleaner-${{ steps.version.outputs.number }}
           path: |
-            dist/release/DownloadsCleaner-Setup.exe
-            dist/release/DownloadsCleaner.zip
-            dist/DownloadsCleaner-Linux.tar.gz
+            dist/release/DownloadsCleaner-*-Setup.exe
+            dist/release/DownloadsCleaner-*.zip
+            dist/DownloadsCleaner-*-Linux.tar.gz
           if-no-files-found: error
           retention-days: 90

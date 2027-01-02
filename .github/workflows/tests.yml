@@ -135,7 +135,7 @@ jobs:
       - run: python tools/make_linux_package.py
       - name: Install the .deb and run the installed program's self check
         run: |
-          tar -xzf dist/DownloadsCleaner-Linux.tar.gz -C "$RUNNER_TEMP"
+          tar -xzf dist/DownloadsCleaner-*-Linux.tar.gz -C "$RUNNER_TEMP"
           sudo apt-get update
           sudo apt-get install -y "$RUNNER_TEMP/DownloadsCleaner-Linux/DownloadsCleaner-Setup.deb"
           QT_QPA_PLATFORM=offscreen timeout 600 downloadscleaner --selftest </dev/null ||
