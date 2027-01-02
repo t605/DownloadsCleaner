@@ -6,7 +6,7 @@ from bisect import bisect_left
 from pathlib import Path
 
 from .i18n import tr
-from . import cancel, log, names
+from . import cancel, glossary, log, names
 
 WORD = re.compile(r"[A-Za-zА-Яа-яЁё]+(?:-[A-Za-zА-Яа-яЁё]+)?\.?")
 DAY = re.compile(r"(?<![\w])(?:[Дд]|дн|Дн)\s?\.?\s?(\d{1,2})(?!\w)\.*")
@@ -263,6 +263,39 @@ def fix(items):
             _write_out(item, stems[id(item)], latin, others, courses, people)
         except Exception:
             log.error(f"writing out the name of {item.shown}")
+    series = glossary.series_titles(i.proposed for i in wanted)
+    surnames = {names.norm(names.surname_of(i.author)) for i in items if i.author}
+    surnames |= {names.norm(part) for i in items for part in Path(i.below).parts if len(part.split()) == 1}
+    surnames |= {names.norm(i.path.parent.name) for i in items}
+    for item in wanted:
+        try:
+            _polish(item, series, surnames)
+        except Exception:
+            log.error(f"tidying the name of {item.shown}")
+
+
+def _polish(item, series, surnames):
+    """The first letter and other small things, and a series written as its initials."""
+    suffix = item.path.suffix
+    stem = item.proposed[:len(item.proposed) - len(suffix)]
+    if names.is_meaningless(stem):
+        return
+    better = glossary.polish(glossary.initials(stem, series), item.author)
+    only = re.fullmatch(r"([А-Яа-яЁё]+)\s*\d{1,2}", better)
+    if only and names.norm(only.group(1)) in surnames:  # an author and a number say nothing
+        item.needs_reading = item.needs_reading or item.kind == "video"
+        item.proposed, item.guess, item.unclear = item.name, True, True
+        item.note = tr("ещё не прочитано")
+        return
+    code = glossary.unknown_code(better)
+    if code:
+        item.guess, item.note = True, tr("сокращение не раскрыто: {words}", words=code)
+    if better == stem or not better:
+        return
+    item.proposed = names.build_name(item.kind, "", better, suffix)
+    item.guess = True
+    if not item.note:
+        item.note = tr("названия написаны полностью, проверьте")
 
 
 def _write_out(item, stem, latin, others, courses, people):
@@ -275,7 +308,8 @@ def _write_out(item, stem, latin, others, courses, people):
     signed = f"{item.author} {people}"      # a surname is never a cut word, wherever it stands
     better, left = _from_folder(item, rest, courses), []
     if better is None:
-        # the names of the folders this file lies in say it before any other name does
+        rest, written = glossary.write_out(rest)  # what the sentence itself says comes first
+        # then the names of the folders this file lies in, and then any other name
         own = Texts([split_words(re.sub(r"(\d)(?=[^\W\d_]{3,})", r"\1 ", p)) for p in Path(item.below).parts])
         better, _ = full_words(rest, signed, own)
         better, left = full_words(better, signed, others)

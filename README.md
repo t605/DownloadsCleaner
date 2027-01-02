@@ -66,7 +66,7 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.7.0 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.7.1 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
@@ -288,8 +288,11 @@ stays empty and the note says so.
 
 ## What is new
 
-**1.7.0**
+**1.7.1**
 
+- Shortened words are written out by what stands beside them ("оздор.", "позв.", "кот."), in the form the
+  sentence asks for; a name starts with a capital letter; a series written as its initials gets its full title.
+  Codes that no other name explains stay and are pointed out.
 - The scan no longer stops with "list index out of range", and one file or check that fails does not stop
   the rest: the window says which part was not done.
 - Every run has its own log of everything the program did; the **Log** button opens it.

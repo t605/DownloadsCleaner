@@ -176,7 +176,9 @@ def _best(variants) -> str:
     """The spelling to keep: a whole known word before a shortened one, the longer one before the shorter."""
     from .translit import _zipf
     word = max(variants, key=lambda w: (bool(_zipf(w[0])), not w[1], not w[2].isupper(), len(w[0])))
-    return word[2].rstrip(".,:;!?") if not word[1] or _zipf(word[0]) else word[2]
+    text = word[2].rstrip(".,:;!?") if not word[1] or _zipf(word[0]) else word[2]
+    # a comma that one of the names has is kept: "сердцу, венам"
+    return text + "," if any(w[2].endswith(",") for w in variants) else text
 
 
 def _surnames(folder: Path, items):
@@ -243,7 +245,7 @@ def unify(folder: Path, items):
                 continue
             more = joined.get(id(cluster), [])
             spelled = " ".join(_best(column) for column in zip(*(words[id(i)][1] for i in cluster)))
-            spelled = (spelled[:1].upper() + spelled[1:]).rstrip(" .")
+            spelled = (spelled[:1].upper() + spelled[1:]).rstrip(" .,")
             authors = {i.author for i in cluster + more if i.author and names.plausible_typed(i.author)} or \
                 {s for s in surnames for i in cluster if s.lower() in i.name.lower()}
             author = authors.pop() if len(authors) == 1 else ""

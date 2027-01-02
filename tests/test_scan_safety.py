@@ -63,7 +63,7 @@ class OneBadFile(Temporary):
 
         with mock.patch("core.scan._propose", broken):
             found = named(self.root, "Сломанный файл..mp4", "Крепкий сон..mp4")
-        self.assertEqual(found["Сломанный файл..mp4"].proposed, "Сломанный файл..mp4")
+        self.assertEqual(found["Сломанный файл..mp4"].proposed, "Сломанный файл.mp4")  # only the extra dot goes
         self.assertEqual(found["Крепкий сон..mp4"].proposed, "Крепкий сон.mp4")
         self.assertIn("Сломанный файл", log.path().read_text(encoding="utf-8-sig"))
 
@@ -115,6 +115,40 @@ class NamesAsPeopleWriteThem(Temporary):
         self.assertEqual(sorted(found.values()), sorted([
             "ТИХИЙ САД. День 2.mp4", "Крепкий сон без лекарств. День 3.mp4",
             "Ровная спина - простые упражнения.mp4", "Чудесная растяжка. День 1.mp4", "Лёгкое дыхание.mp4"]))
+
+    def test_shortenings_are_written_out_in_the_form_the_sentence_asks_for(self):
+        pairs = {
+            "Формула здор. суст. и позвон. д.1.mp4": "Формула здоровых суставов и позвоночника. День 1.mp4",
+            "Формула здор. нервн. сист. и мозга.mp4": "Формула здоровой нервной системы и мозга.mp4",
+            "Лучшие методы оздор. для своих.mp4": "Лучшие методы оздоровления для своих.mp4",
+            "Нов. секр. крепкого сна.mp4": "Новые секреты крепкого сна.mp4",
+            "Привычка, кот. мешает спать.mp4": "Привычка, которая мешает спать.mp4",
+            "10 движений кот. разрушают позв..mp4": "10 движений, которые разрушают позвоночник.mp4",
+            "Убийцы вен и сос. д.1.mp4": "Убийцы вен и сосудов. День 1.mp4",
+            "Экспресс-диагн. по языку.mp4": "Экспресс-диагностика по языку.mp4",
+            "Пошаг. план избавл от болей.mp4": "Пошаговый план избавления от болей.mp4",
+        }
+        found = self.proposed(*pairs)
+        for before, after in pairs.items():
+            self.assertEqual(found[before], after)
+
+    def test_first_letter_numbers_commas_and_a_date_written_in_two_halves(self):
+        pairs = {
+            "тихий вечер для спины.mp4": "Тихий вечер для спины.mp4",
+            "спокойное утро1.mp4": "Спокойное утро 1.mp4",
+            "Занятие (только для своих)от 12.08.mp4": "Занятие (только для своих) от 12.08.mp4",
+            "Крепкое сердце 12. 03 .д.1..mp4": "Крепкое сердце 12.03. День 1.mp4",
+        }
+        found = self.proposed(*pairs)
+        for before, after in pairs.items():
+            self.assertEqual(found[before], after)
+
+    def test_initials_of_a_series_and_a_code_no_name_spells_out(self):
+        found = named(self.root, "Тихая Гавань - сон без лекарств.mp4", "тихая гавань1.mp4",
+                      "ТГ точки покоя.mp4", "ПЗ Пре 1.mp4")
+        self.assertEqual(found["ТГ точки покоя.mp4"].proposed, "Тихая Гавань. Точки покоя.mp4")
+        self.assertIn("ПЗ", found["ПЗ Пре 1.mp4"].note)
+        self.assertEqual(found["ПЗ Пре 1.mp4"].proposed, "ПЗ Пре 1.mp4")
 
     def test_a_letter_kept_as_two_signs_is_not_a_typo(self):
         name = unicodedata.normalize("NFD", "Крепкий сон от ста болезней.mp4")
