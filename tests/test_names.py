@@ -15,22 +15,28 @@ from tests.test_read import FakeReader, lines  # noqa: E402
 REAL_MODELS = models.folder()
 
 
+def drawing_font(size: int):
+    """A named font with Russian letters: the computer's default one can be decorative and unreadable."""
+    from PySide6.QtGui import QFont
+    font = QFont()
+    font.setFamilies(["Arial", "Liberation Sans", "DejaVu Sans"])
+    font.setPixelSize(size)
+    return font
+
+
 def russian_pdf(path: Path, heading: str, body: str = "Это обычный русский текст внутри книги о здоровье."):
     """A PDF with a large heading and plain Russian text, drawn with an embedded font."""
     from PySide6.QtCore import QMarginsF, QRectF, Qt
-    from PySide6.QtGui import QFont, QPageSize, QPainter, QPdfWriter
+    from PySide6.QtGui import QPageSize, QPainter, QPdfWriter
     application()
     writer = QPdfWriter(str(path))
     writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
     writer.setPageMargins(QMarginsF(0, 0, 0, 0))
     writer.setResolution(72)
     painter = QPainter(writer)
-    font = QFont()
-    font.setPixelSize(30)
-    painter.setFont(font)
+    painter.setFont(drawing_font(30))
     painter.drawText(QRectF(40, 60, 520, 120), Qt.TextFlag.TextWordWrap, heading)
-    font.setPixelSize(12)
-    painter.setFont(font)
+    painter.setFont(drawing_font(12))
     painter.drawText(QRectF(40, 220, 520, 400), Qt.TextFlag.TextWordWrap, body)
     painter.end()
 
@@ -38,15 +44,13 @@ def russian_pdf(path: Path, heading: str, body: str = "Это обычный р�
 def picture_pdf(path: Path, heading: str):
     """A scanned page: only a picture of the words, no text inside the file."""
     from PySide6.QtCore import QMarginsF, QRect, Qt
-    from PySide6.QtGui import QColor, QFont, QImage, QPageSize, QPainter, QPdfWriter
+    from PySide6.QtGui import QColor, QImage, QPageSize, QPainter, QPdfWriter
     application()
     image = QImage(1200, 1700, QImage.Format.Format_RGB32)
     image.fill(QColor("white"))
     painter = QPainter(image)
     painter.setPen(QColor("black"))
-    font = QFont("Arial")
-    font.setPixelSize(80)
-    painter.setFont(font)
+    painter.setFont(drawing_font(80))
     painter.drawText(QRect(80, 300, 1040, 400), Qt.TextFlag.TextWordWrap, heading)
     painter.end()
     writer = QPdfWriter(str(path))
