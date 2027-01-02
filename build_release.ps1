@@ -54,13 +54,16 @@ if ($Run.ExitCode -ne 0) { Stop-Build "Self check failed, see $Data\selftest.txt
 Step 'Release: the zip and the Setup file only'
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
 $Exe = Join-Path $Root 'dist\DownloadsCleaner.exe'
-$Zip = Join-Path $Release 'DownloadsCleaner.zip'
-$Setup = Join-Path $Release 'DownloadsCleaner-Setup.exe'
+# the version is part of every file name, so that it can be told which one is there
+$Named = Join-Path $Root "dist\DownloadsCleaner-$Version.exe"
+Copy-Item -LiteralPath $Exe -Destination $Named -Force -ErrorAction Stop
+$Zip = Join-Path $Release "DownloadsCleaner-$Version.zip"
+$Setup = Join-Path $Release "DownloadsCleaner-$Version-Setup.exe"
 # a virus scanner may still hold the new .exe: try again, and never call a half-made release done
 $Packed = $false
 foreach ($Attempt in 1..20) {
     try {
-        $Files = @($Exe) + (@('README.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses') | ForEach-Object { Join-Path $Root $_ })
+        $Files = @($Named) + (@('README.txt', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses') | ForEach-Object { Join-Path $Root $_ })
         Compress-Archive -LiteralPath $Files -DestinationPath $Zip -Force -ErrorAction Stop
         # the Setup file is the same program: its name makes it install itself
         Copy-Item -LiteralPath $Exe -Destination $Setup -Force -ErrorAction Stop
@@ -73,9 +76,21 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $Archive = [IO.Compression.ZipFile]::OpenRead($Zip)
 $Names = @($Archive.Entries | ForEach-Object { $_.Name })
 $Archive.Dispose()
-if (($Names -notcontains 'DownloadsCleaner.exe') -or ($Names -notcontains 'README.txt')) { Stop-Build "The zip is incomplete: $Zip" }
+if (($Names -notcontains "DownloadsCleaner-$Version.exe") -or ($Names -notcontains 'README.txt')) { Stop-Build "The zip is incomplete: $Zip" }
 
-Step 'Linux package (dist\DownloadsCleaner-Linux.tar.gz)'
+Remove-Item -LiteralPath $Named -Force -ErrorAction SilentlyContinue
+
+Step 'Older versions go to the Recycle Bin'
+$Keep = @((Split-Path -Leaf $Zip), (Split-Path -Leaf $Setup))
+$Older = @(Get-ChildItem -LiteralPath $Release -File | Where-Object {
+    $_.Name -match '^DownloadsCleaner(-\d+(\.\d+)+)?(-Setup)?\.(exe|zip)$' -and $Keep -notcontains $_.Name })
+foreach ($File in $Older) {
+    & $Python -c 'import sys; from core.recycle import to_recycle_bin; to_recycle_bin(sys.argv[1])' $File.FullName
+    if ($LASTEXITCODE -eq 0) { Write-Host "To the Recycle Bin: $($File.Name)" }
+    else { Write-Host "Could not move to the Recycle Bin, left in place: $($File.Name)" -ForegroundColor Yellow }
+}
+
+Step "Linux package (dist\DownloadsCleaner-$Version-Linux.tar.gz)"
 & $Python tools\make_linux_package.py
 if ($LASTEXITCODE -ne 0) { Stop-Build 'Could not make the Linux package.' }
 

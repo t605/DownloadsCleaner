@@ -1,4 +1,4 @@
-﻿Downloads Cleaner (DownloadsCleaner), Version 1.4.1
+﻿Downloads Cleaner (DownloadsCleaner), Version 1.4.2
 Built with Claude Code.
 
 CONTENTS
@@ -22,16 +22,17 @@ Linux Mint: internet for the first start (the libraries are downloaded).
 
 3. INSTALLATION
 Windows:
-  a. Run DownloadsCleaner-Setup.exe and press Install.
+  a. Run DownloadsCleaner-<version>-Setup.exe and press Install.
      Icons appear on the desktop and in the Start menu.
      If Windows shows "Windows protected your PC", press "More info", then "Run anyway".
   b. To remove it: Settings > Apps > Installed apps > Downloads Cleaner.
-Without installing: unzip DownloadsCleaner.zip into a folder of your own and run DownloadsCleaner.exe.
-Linux Mint: unpack DownloadsCleaner-Linux.tar.gz, open a terminal in the unpacked folder, then
+Without installing: unzip DownloadsCleaner-<version>.zip into a folder of your own and run
+DownloadsCleaner-<version>.exe.
+Linux Mint: unpack DownloadsCleaner-<version>-Linux.tar.gz, open a terminal in the unpacked folder, then
   sudo apt install ./DownloadsCleaner-Setup.deb     (install, then open it from the menu)
   bash run.sh                                       (or run without installing)
 Linux Mint 21 or newer (Python 3.10 or newer).
-The Linux build of version 1.4.1 has not been tried by hand on a Linux computer yet.
+The Linux build of version 1.4.2 has not been tried by hand on a Linux computer yet.
 
 4. HOW TO USE
   1. Check the "Folder" field (on Windows it starts at D:\Downloads). "Choose folder..." picks another one.
@@ -83,7 +84,7 @@ A name made only of digits or a service word and a number stays empty there, mar
 Copies are searched only in the folder itself, not inside the author folders.
 
 7. FILES IN THIS PACKAGE
-  DownloadsCleaner.exe     the program
+  DownloadsCleaner-<version>.exe   the program
   README.txt               this file
   LICENSE                  licence of the program's source code (MIT)
   THIRD-PARTY-NOTICES.txt  the libraries inside and their licences

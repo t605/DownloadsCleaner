@@ -178,6 +178,10 @@ class Install(unittest.TestCase):
         self.assertTrue(install.is_setup("DownloadsCleaner-Setup.exe"))
         self.assertTrue(install.is_setup("DownloadsCleaner-Setup (1).exe"))
         self.assertFalse(install.is_setup("DownloadsCleaner.exe"))
+        # as the build names them, with the version
+        self.assertTrue(install.is_setup("DownloadsCleaner-1.4.2-Setup.exe"))
+        self.assertTrue(install.is_setup("DownloadsCleaner-1.4.2-Setup (1).exe"))
+        self.assertFalse(install.is_setup("DownloadsCleaner-1.4.2.exe"))
 
     def test_install_and_remove(self):
         with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, {"LOCALAPPDATA": temp}):

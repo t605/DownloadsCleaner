@@ -1,4 +1,4 @@
-"""Makes dist/DownloadsCleaner-Linux.tar.gz (sources, run.sh and a .deb installer). Runs on Windows too.
+"""Makes dist/DownloadsCleaner-<version>-Linux.tar.gz (sources, run.sh and a .deb installer). Runs on Windows too.
 
     python tools/make_linux_package.py
 """
@@ -99,7 +99,7 @@ def main():
     files = program_files()
     package = {f"{TOP}/{name}": value for name, value in files.items()}
     package[f"{TOP}/DownloadsCleaner-Setup.deb"] = (deb(files), 0o644)
-    out = ROOT / "dist" / f"{TOP}.tar.gz"
+    out = ROOT / "dist" / f"DownloadsCleaner-{VERSION}-Linux.tar.gz"
     out.parent.mkdir(exist_ok=True)
     out.write_bytes(tar_gz(package))
     print(out)

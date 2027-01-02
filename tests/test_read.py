@@ -2,6 +2,7 @@
 for one test that reads a drawn title slide with the real text recognition (where its files are present)."""
 import hashlib
 import io
+import os
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -10,6 +11,9 @@ from tests.base import Temporary, Windowed, application, dispose
 
 from core import cancel, content, dupes, models, samples, scan  # noqa: E402
 from ui.main_window import MainWindow  # noqa: E402
+
+# looked up before a test points the program's data at an empty folder
+REAL_MODELS = models.folder()
 
 
 def lines(*rows, picture=0):
@@ -224,6 +228,12 @@ class Models(Temporary):
 
 @unittest.skipIf(models.wanted(speech=False), "the text recognition files are not downloaded")
 class RealTextRecognition(Temporary):
+    def setUp(self):
+        super().setUp()
+        there = mock.patch.dict(os.environ, {"DOWNLOADS_CLEANER_MODELS": str(REAL_MODELS)})
+        there.start()
+        self.addCleanup(there.stop)
+
     def test_drawn_title_slide(self):
         application()
         path = self.root / "slide.mp4"
