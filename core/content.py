@@ -226,7 +226,7 @@ def proposal(item, found: Found, taken) -> str:
     date = re.search(r"\d{4}[.\-]\d\d[.\-]\d\d|\d\d\.\d\d(?:\.\d{4})?", item.path.stem)
     if date and taken(name):
         name = names.build_name(item.kind, author, f"{title} ({date.group(0)})", item.path.suffix)
-    return name
+    return names.keep_number(item.path.stem, name)
 
 
 def apply(item, found: Found, taken):

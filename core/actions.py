@@ -18,20 +18,22 @@ def taken(source: Path, destination: Path) -> bool:
 
 
 def rename(item, new_name: str, journal) -> bool:
+    """The file stays in its folder: only the name changes."""
     source, destination = item.path, item.path.with_name(new_name)
+    was = item.shown
     if Path(new_name).name != new_name or new_name in ("", ".", ".."):
-        journal.write("переименование", source.name, new_name, False, tr("недопустимое имя"))
+        journal.write("переименование", was, new_name, False, tr("недопустимое имя"))
         return False
     try:
         if taken(source, destination):
-            journal.write("переименование", source.name, new_name, False, tr("имя уже занято"))
+            journal.write("переименование", was, new_name, False, tr("имя уже занято"))
             return False
         os.rename(source, destination)
     except OSError as error:
-        journal.write("переименование", source.name, new_name, False, str(error))
+        journal.write("переименование", was, new_name, False, str(error))
         return False
     item.path, item.proposed = destination, destination.name
-    journal.write("переименование", source.name, new_name)
+    journal.write("переименование", was, new_name)
     return True
 
 

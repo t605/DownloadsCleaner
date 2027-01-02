@@ -53,7 +53,8 @@ Names from the files: every file is offered a proper name, a copy too. When the 
 inside, the program reads the file itself: the heading or the scanned first page of a PDF, the pictures and
 the speech of a video. The first time it downloads the recognition models (about 490 MB); after that it
 works without internet. Every such name is a suggestion without a tick: check it, then tick it. The same can
-be started with the button "Read names from the files" on the "Rename" tab. Each name appears as soon as
+be started with the button "Read names from the files" on the "Rename" tab. With rows ticked, the button
+reads just those files, also ones read before. Each name appears as soon as
 its file is read; a big folder takes long, and "Stop" keeps what was already read.
 
 Russian names typed in Latin letters: "aptechka" is offered as "Аптечка", "dyhanie i son" as
@@ -82,7 +83,7 @@ Always skipped: Coursera files, exe, shortcuts, desktop.ini, hidden files, unfin
 It does not understand a video: it takes the largest words on the screen, phrases such as "the topic of the
 webinar is ...", or the words said again and again. Handwriting, small text and unclear speech are not read,
 and the author is often not found. If nothing at all is found, the "After" cell stays empty.
-Only files lying directly in the chosen folder are renamed, not those in folders inside it.
+In folders inside the chosen one, files are only renamed: nothing is moved out, sorted or deleted there.
 
 7. FILES IN THIS PACKAGE
   DownloadsCleaner-<version>.exe   the program

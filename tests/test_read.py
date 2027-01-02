@@ -92,7 +92,7 @@ class InTheWindow(Windowed):
         return next(r for r in self.rows(self.window.rename_table) if r[0] == name)
 
     def test_names_come_from_the_video_and_wait_for_a_tick(self):
-        self.scan()
+        self.scan(ticks=False)
         self.assertTrue(self.window.read_button.isEnabled())
         self.read()
         self.assertEqual(self.row("webinar 2846281.mp4")[1:],
@@ -113,7 +113,7 @@ class InTheWindow(Windowed):
         self.assertEqual(len(self.files()), len(before))
 
     def test_ticked_suggestion_is_renamed_and_not_read_twice(self):
-        self.scan()
+        self.scan(ticks=False)
         self.read()
         table = self.window.rename_table
         for line, cells in enumerate(self.rows(table)):
@@ -122,14 +122,14 @@ class InTheWindow(Windowed):
         self.window.do_rename()
         self.assertIn("Мягкая растяжка по утрам.mp4", self.files())
         asked = len(self.reader.asked)
-        self.scan()  # what was read before is shown again without reading
+        self.scan(ticks=False)  # what was read before is shown again without reading
         self.assertEqual(self.row("webinar 2846281.mp4")[2], "from the video (text on screen), check")
         self.read()
         self.assertEqual(len(self.reader.asked), asked)
 
     def test_download_is_asked_first(self):
         self.reader.download_needed = True
-        self.scan()
+        self.scan(ticks=False)
         self.window.confirm = lambda text: False
         self.read()
         self.assertEqual((self.reader.downloaded, self.reader.asked), (False, []))
@@ -139,7 +139,7 @@ class InTheWindow(Windowed):
         self.assertTrue(self.reader.asked)
 
     def test_stop_keeps_what_was_read(self):
-        self.scan()
+        self.scan(ticks=False)
         real = self.reader.screen
 
         def screen(path, duration):

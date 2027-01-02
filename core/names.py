@@ -168,6 +168,10 @@ def is_meaningless(stem: str) -> bool:
     text = stem.strip()
     if re.fullmatch(r"(?:vid|img|video|document|doc|file|download|scan|telegram|photo)?[\s_\-]*[\d\-_ .()]*", text, re.I):
         return True
+    # the name a browser or a recorder gives by itself: "videoplayback (2)", "untitled"
+    if re.fullmatch(r"(?:videoplayback|video[\s_\-]?download|untitled|unnamed|output|movie|clip|audio|screen[\s_\-]?record"
+                    r"(?:ing)?|без названия|видео)[\s_\-]*[\d\-_ .()]*", text, re.I):
+        return True
     # "webinar 2846281": a service word and a long number; "Вебинар 3" is left alone
     service = re.fullmatch(r"(?:webinar|вебинар|vebinar|recording|запись|zapis|zoom|meeting|meet|rec)[\s_\-]*([\d\-_ .()]*)", text, re.I)
     if service and sum(c.isdigit() for c in service.group(1)) >= 5:
@@ -321,3 +325,9 @@ def speaker_in_label(stem: str) -> str:
             surname = re.sub(r"(?<=ов|ев|ин|ын|ёв)а$", "", surname)
         return f"{name.capitalize()} {surname}"
     return ""
+
+
+def keep_number(stem: str, name: str) -> str:
+    """"02 intro" stays the second one: a lesson number at the start goes on into the new name."""
+    match = re.match(r"(\d{1,3})(?=$|[\s._\-)])", stem)
+    return name if not match or name.startswith(match.group(1)) else f"{match.group(1)} - {name}"

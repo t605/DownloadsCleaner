@@ -209,6 +209,8 @@ class MainWindow(Backdrop):
         self.rename_table.edited.connect(self.edit_name)
         self.rename_button = button(tr("Подтвердить переименование"), self.do_rename, primary=True)
         self.read_button = button(tr("Прочитать названия из файлов"), self.read_videos)
+        self.read_button.setToolTip(tr("Читает название из самого файла: кадры и речь видео, первую страницу "
+                                       "PDF. Чтобы прочитать определённые файлы, отметьте их."))
         self.tabs.addTab(self._tab(row(self.only_new, None, self.read_button),
                                    row(self.rename_table.select_all, None), self.rename_table,
                                    row(None, self.rename_button)), tr("Переименование"))
@@ -438,7 +440,9 @@ class MainWindow(Backdrop):
 
         def job(progress):
             items, skipped, known = scan.scan(folder, patterns, processed, progress)
-            removals, unclear = dupes.find(items, progress, list(scan.filed(folder)))
+            inner, others, left = scan.below(folder, patterns, known, processed, progress)
+            removals, unclear = dupes.find(items, progress, inner + others)
+            items, skipped = items + inner, skipped + left
             scan.name_copies(removals, items)
             return items, skipped, known, removals, unclear
 
@@ -523,7 +527,8 @@ class MainWindow(Backdrop):
 
     def _taken(self, item):
         def taken(name):
-            return any(other is not item and other.proposed.lower() == name.lower() for other in self.live()) \
+            return any(other is not item and other.proposed.lower() == name.lower() and other.below == item.below
+                       for other in self.live()) \
                 or actions.taken(item.path, item.path.with_name(name))
         return taken
 
@@ -539,10 +544,20 @@ class MainWindow(Backdrop):
         """Files whose names say little and that have not been read yet."""
         return [i for i in self.live() if content.wants_reading(i) and not i.seen]
 
+    def to_read(self):
+        """What the button reads: the ticked files, even ones read before; with no tick, all not read yet."""
+        ticked = [i for i in self.rename_table.checked() if i.kind in ("video", "pdf") and not i.gone]
+        return ticked or self.unread()
+
     def read_videos(self, *_, asked=True):
         """asked: the button was pressed. Otherwise the scan goes on to read by itself."""
-        chosen = self.unread()
-        if self.busy() or not chosen:
+        chosen = self.to_read() if asked else self.unread()
+        if self.busy():
+            return
+        if not chosen:
+            if asked:
+                self.say(tr("Читать нечего. Отметьте видео или PDF, название которых нужно прочитать из самого "
+                            "файла, и нажмите ещё раз."))
             return
         download = self.reader.needs_download()
         if download:
@@ -578,6 +593,7 @@ class MainWindow(Backdrop):
             self._remember_ticks()
             while results:
                 item, found, error = results.pop(0)
+                self.ticked.discard(("r", id(item)))  # a new suggestion starts without a tick
                 if found is None:
                     item.note, item.heard, item.seen = tr("не удалось прочитать файл"), error, True
                     continue
@@ -627,37 +643,41 @@ class MainWindow(Backdrop):
                  and (i.proposed != i.name or not i.author or content.wants_reading(i))]
         pending = [r for r in self.removals if r.pending]
         copies = {id(r.remove) for r in pending}
-        targets = Counter(i.proposed.lower() for i in shown if i.proposed != i.name and id(i) not in copies)
+        targets = Counter((i.below, i.proposed.lower()) for i in shown if i.proposed != i.name and id(i) not in copies)
         lines = []
         for item in shown:
             note, tone = item.note, "warn" if not item.author or item.guess else ""
             changes = item.proposed != item.name
             copy = id(item) in copies
-            if changes and (targets[item.proposed.lower()] > 1
+            if changes and (targets[item.below, item.proposed.lower()] > 1
                               or actions.taken(item.path, item.path.with_name(item.proposed))):
                 note, tone = tr("имя занято, будет пропущен"), "warn"
             if copy:  # it still gets its name: what to do with the copy is decided later
                 note, tone = f"{note}; {tr('это копия, см. вкладку «Копии»')}" if note else \
                     tr("это копия, см. вкладку «Копии»"), "warn"
-            ticked = changes and ("r", id(item)) in self.ticked
+            ticked = ("r", id(item)) in self.ticked  # also with the same name: ticked to be read
             offered = "" if item.unclear and not changes else item.proposed  # not the same name again
-            lines.append((item, [item.name, offered, note], ticked, tone))
+            lines.append((item, [item.shown, offered, note], ticked, tone))
         self.rename_table.fill(lines, lambda i: i.proposed != i.name)
         for line, item in enumerate(shown):
             if item.heard:  # what was read from the video, to name it by hand if the guess is wrong
                 self.rename_table.hint(line, item.heard)
 
         def where(item):
+            if item.below:
+                return item.shown
             return f"{item.path.parent.name}{os.sep}{item.name}" if item.moved else item.name
 
-        self.copy_table.fill([(r, [f"{r.remove.name}  ({size_text(r.remove.size)})",
+        self.copy_table.fill([(r, [f"{r.remove.shown}  ({size_text(r.remove.size)})",
                                    f"{where(r.keep)}  ({size_text(r.keep.size)})", r.reason],
                                ("d", id(r.remove)) in self.ticked, "") for r in pending])
         self.unclear_table.fill([(None, [a.name, b.name, why], False, "warn")
                                  for a, b, why in self.unclear if not a.gone and not b.gone])
 
         lines = []
-        for move in folders.plan(self.root, self.items, self.settings["exclusions"], self.settings["keep_in_root"],
+        # only what lies at the top is sorted into folders: a file inside one stays where it is
+        top = [i for i in self.items if not i.below]
+        for move in folders.plan(self.root, top, self.settings["exclusions"], self.settings["keep_in_root"],
                                  self.known):
             copy = move.item is not None and id(move.item) in copies
             what = move.source.name if move.item else tr("[папка курса] {name}", name=move.source.name)
@@ -673,7 +693,7 @@ class MainWindow(Backdrop):
         self.move_table.fill(lines, lambda m: m.item is None or id(m.item) not in copies)
 
         kept = [names.norm(p) for p in self.settings["keep_in_root"] if names.norm(p)]
-        lost = [i for i in media if not i.author and not any(p in names.norm(i.name) for p in kept)]
+        lost = [i for i in media if not i.below and not i.author and not any(p in names.norm(i.name) for p in kept)]
         self.lost_table.fill([(i, [i.name, tr("видео") if i.kind == "video" else "PDF"],
                                id(i) not in copies and ("n", id(i)) in self.ticked, "") for i in lost],
                              lambda i: id(i) not in copies)
@@ -695,12 +715,22 @@ class MainWindow(Backdrop):
         return ("m", id(move.item) if move.item else str(move.source))
 
     def _counts(self):
-        self.read_button.setEnabled(bool(self.unread()))
+        # never greyed out over a list of files: pressing it says what to do when there is nothing to read
+        self.read_button.setEnabled(bool(self.root) and any(i.kind != "other" for i in self.live()))
+        ticked = any(i.kind in ("video", "pdf") for i in self.rename_table.checked())
+        number = len(self.to_read())
+        if (self.read_button.objectName() == "primary") != ticked:  # it lights up for the ticked files
+            self.read_button.setObjectName("primary" if ticked else "")
+            self.read_button.style().unpolish(self.read_button)
+            self.read_button.style().polish(self.read_button)
+        self.read_button.setText(tr("Прочитать названия из файлов") + (f" ({number})" if number else ""))
         for table, control, text in ((self.rename_table, self.rename_button, tr("Подтвердить переименование")),
                                      (self.copy_table, self.delete_button, tr("Подтвердить удаление")),
                                      (self.move_table, self.move_button, tr("Подтвердить раскладку")),
                                      (self.disk_table, self.copy_button, tr("Подтвердить копирование"))):
             number = len(table.checked())
+            if table is self.rename_table:  # a name that stays the same is not renamed
+                number = sum(1 for i in table.checked() if i.proposed != i.name)
             control.setText(f"{text} ({number})")
             control.setEnabled(number > 0)
         kinds = [i.kind for i in self.lost_table.checked()]
@@ -720,6 +750,7 @@ class MainWindow(Backdrop):
             author = names.parse_final(item.proposed, item.kind, self.known)
             item.author = author if author and names.plausible_typed(author) else ""
             item.guess = item.unclear = False
+            item.cache["typed"] = True
             item.note = tr("исправлено вами") if item.author else tr("автор не найден")
             self.ticked.add(("r", id(item)))  # a name the person typed is their choice of this row
         # redraw after the editor has closed
@@ -743,7 +774,11 @@ class MainWindow(Backdrop):
     def do_rename(self):
         chosen = self.rename_table.checked()
         self._remember_ticks()
-        done = sum(actions.rename(i, i.proposed, self.journal) for i in chosen if i.proposed != i.name)
+        done = 0
+        for item in chosen:
+            if item.proposed != item.name and actions.rename(item, item.proposed, self.journal):
+                self.ticked.discard(("r", id(item)))
+                done += 1
         self._after_action(tr("Переименовано: {done}.", done=done))
 
     def do_delete(self):
@@ -859,7 +894,7 @@ class MainWindow(Backdrop):
                  tr("Перемещено файлов: {count}", count=journal.count("перемещение")),
                  tr("Перемещено папок курсов: {count}", count=journal.count("перемещение папки курса")),
                  tr("Удалено в Корзину: {count}", count=journal.count("удаление копии"))]
-        lost = [i.name for i in self.live() if i.kind != "other" and not i.author]
+        lost = [i.name for i in self.live() if i.kind != "other" and not i.below and not i.author]
         def listed(values):
             return [f"  {i18n.isolate(value)}" for value in values]
 
@@ -879,7 +914,7 @@ class MainWindow(Backdrop):
         if read:
             lines += ["", tr("Прочитано из видео:")]
             for item in read:
-                lines += [f"  {i18n.isolate(item.name)}"] + [f"    {text}" for text in item.heard.split("\n")]
+                lines += [f"  {i18n.isolate(item.shown)}"] + [f"    {text}" for text in item.heard.split("\n")]
         lines += ["", tr("Не тронуто по правилам и исключениям: {count}", count=len(self.skipped))]
         lines += listed(self.skipped)
         lines += ["", tr("Журнал: {path}", path=journal.path if journal.results else tr("появится после первого действия"))]

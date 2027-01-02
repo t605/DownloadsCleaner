@@ -134,6 +134,96 @@ class NamesFromInside(Temporary):
         self.assertEqual(item.note, "ещё не прочитано")
 
 
+class Subfolders(Windowed):
+    def setUp(self):
+        super().setUp()
+        self.inner = self.downloads / "Уроки" / "Весна"
+        self.inner.mkdir(parents=True)
+        russian_pdf(self.inner / ("3" * 32 + ".pdf"), "Дыхание и крепкий сон")
+        russian_pdf(self.inner / "wisdomx.pdf", "Дыхание и крепкий сон")
+
+    def shown(self):
+        return {r[0].replace(os.sep, "/"): r[1] for r in self.rows(self.window.rename_table)}
+
+    def test_files_inside_are_named_where_they_lie(self):
+        self.scan(ticks=False)
+        shown = self.shown()
+        offered = {shown["Уроки/Весна/" + "3" * 32 + ".pdf"], shown["Уроки/Весна/wisdomx.pdf"]}
+        self.assertEqual(offered, {"Дыхание и крепкий сон.pdf", "Дыхание и крепкий сон (2).pdf"})
+        for name in ("3" * 32, "wisdomx"):
+            self.tick(self.window.rename_table, name)
+        self.window.do_rename()
+        self.assertEqual({p.name for p in self.inner.iterdir()}, offered, "renamed in its own folder")
+        self.assertEqual(self.window.rename_table.checked(), [])
+        table = self.window.move_table
+        self.assertFalse([r for r in self.rows(table) if "Дыхание и крепкий" in r[0]], "nothing leaves its folder")
+
+    def test_hidden_and_system_folders_are_left_alone(self):
+        for folder in (".cache", "$RECYCLE.BIN", "System Volume Information"):
+            (self.downloads / folder).mkdir()
+            samples.video(self.downloads / folder / "videoplayback.mp4", seconds=1)
+        self.scan(ticks=False)
+        self.assertFalse([name for name in self.shown() if "videoplayback" in name])
+
+    def tick(self, table, part):
+        line = next(n for n, cells in enumerate(self.rows(table)) if part in cells[0])
+        table.item(line, 0).setCheckState(Qt.CheckState.Checked)
+
+    def test_a_number_at_the_start_stays(self):
+        self.assertEqual(names.keep_number("02 intro", "Дыхание.mp4"), "02 - Дыхание.mp4")
+        self.assertEqual(names.keep_number("2026.01.02", "Дыхание.mp4"), "Дыхание.mp4")
+
+
+class TheReadButton(Windowed):
+    def setUp(self):
+        super().setUp()
+        for name, shade in (("videoplayback.mp4", 40), ("videoplayback (2).mp4", 80), ("Мягкая растяжка.mp4", 120)):
+            samples.video(self.downloads / name, seconds=1, shade=shade)
+        self.reader = FakeReader()
+        self.reader.screens["videoplayback.mp4"] = lines(("Здоровая спина без боли", 0.09, 0.3))
+        self.window.reader = self.reader
+
+    def row(self, name):
+        return next(r for r in self.rows(self.window.rename_table) if r[0] == name)
+
+    def tick(self, name):
+        line = [r[0] for r in self.rows(self.window.rename_table)].index(name)
+        self.window.rename_table.item(line, 0).setCheckState(Qt.CheckState.Checked)
+
+    def read(self):
+        self.window.read_videos()
+        self.wait()
+
+    def test_download_names_are_read(self):
+        self.assertFalse(self.window.read_button.isEnabled())
+        self.scan(ticks=False)
+        self.assertEqual(self.row("videoplayback (2).mp4")[1:], ["", "not read yet"])
+        self.read()
+        self.assertEqual(self.row("videoplayback.mp4")[1], "Здоровая спина без боли.mp4")
+        self.assertEqual(self.row("videoplayback (2).mp4")[1:], ["", "no title found in the file"])
+        self.assertTrue(self.window.read_button.isEnabled(), "never greyed out over a list of files")
+        asked = len(self.reader.asked)
+        self.read()  # nothing new: it says what to do
+        self.assertEqual(len(self.reader.asked), asked)
+        self.assertIn("Tick", self.window.status.text())
+
+    def test_a_ticked_file_is_read_again_and_keeps_no_tick(self):
+        self.scan(ticks=False)
+        self.read()
+        self.reader.screens["videoplayback (2).mp4"] = lines(("Крепкий сон без лекарств", 0.09, 0.3))
+        self.tick("videoplayback (2).mp4")
+        self.assertIn("(1)", self.window.read_button.text())
+        self.assertEqual(self.window.read_button.objectName(), "primary", "the button lights up")
+        self.assertFalse(self.window.rename_button.isEnabled(), "the same name is not a rename")
+        self.tick("Мягкая растяжка.mp4")
+        self.assertIn("(2)", self.window.read_button.text())
+        self.window._show_again()
+        self.assertTrue(self.ticked(self.window.rename_table, "Мягкая растяжка.mp4"))
+        self.read()
+        self.assertEqual(self.row("videoplayback (2).mp4")[1], "Крепкий сон без лекарств.mp4")
+        self.assertEqual(self.window.rename_table.checked(), [])
+
+
 @unittest.skipIf(any(not path.is_file() for _, path, _ in models.wanted(speech=False)),
                  "the text recognition files are not downloaded")
 class RealScannedPage(Temporary):

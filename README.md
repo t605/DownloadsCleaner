@@ -94,9 +94,13 @@ ticks.
 
 ### Read names from the files
 
+Files in the folders inside the chosen one get new names too, each in its own folder: nothing is moved out,
+sorted or deleted there. **Select all** on the Rename tab ticks them as well.
+
 Every file is offered a proper name. A PDF called by a hash or one Latin word takes the heading of its first
 page. When that is not enough, the program opens the file itself after the scan (the **Read names from the
-files** button on the Rename tab does the same after you pressed Stop or said no to the download):
+files** button on the Rename tab does the same after you pressed Stop or said no to the download; with rows
+ticked it reads just those files, also ones read before):
 
 - a **scanned PDF**: it reads the text on the picture of the first pages (Tesseract, Russian and English);
 - a **video** whose name does not say what it is (`webinar 2846281.mp4`, one Latin word, only a person and a
@@ -159,7 +163,7 @@ Anything else is listed as unclear and left alone. Only top-level files are ever
 
 ### What is never touched
 
-Subfolders' contents (in the normal mode), hidden and system files, Coursera files, `.exe` files,
+Files in subfolders are only renamed where they lie (never moved, sorted or deleted). Hidden and system files and folders, Coursera files, `.exe` files,
 shortcuts, `desktop.ini`, `~$` files, `*_links_*.txt` and unfinished downloads.
 
 In **Settings** you can add your own:
@@ -243,6 +247,9 @@ stays empty and the note says so.
 **1.5.0**
 
 - A proper name is offered for every file, also for a copy.
+- Files in the folders inside the chosen one are renamed too, where they lie.
+- Tick any video or PDF and the **Read names from the files** button reads it, also again. Names that a
+  browser gives by itself, such as `videoplayback`, are read without asking.
 - PDF files named by a hash or one word take the heading of their first page; scanned pages are read too.
 - More videos are read, and when no topic is announced, the words said most often are offered.
 - Fixed: a person's site in a name, a title cut off after a short word, noise read as a speaker's name.

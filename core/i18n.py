@@ -118,6 +118,12 @@ TABLE = {
         "To read the files, recognition models have to be downloaded once (about 490 MB). Your files are not sent anywhere. Download?",
         "כדי לקרוא את הקבצים צריך להוריד פעם אחת את מודלי הזיהוי (בערך 490 מ״ב). הקבצים שלכם לא נשלחים לשום מקום. להוריד?"),
     "в файле название не найдено": ("no title found in the file", "לא נמצאה כותרת בקובץ"),
+    "Читает название из самого файла: кадры и речь видео, первую страницу PDF. Чтобы прочитать определённые файлы, отметьте их.": (
+        "Reads the name from the file itself: the pictures and speech of a video, the first page of a PDF. To read certain files, tick them.",
+        "קורא את השם מתוך הקובץ עצמו: תמונות ודיבור בסרטון, העמוד הראשון ב־PDF. כדי לקרוא קבצים מסוימים, סמנו אותם."),
+    "Читать нечего. Отметьте видео или PDF, название которых нужно прочитать из самого файла, и нажмите ещё раз.": (
+        "Nothing to read. Tick the videos or PDFs whose names should be read from the files themselves, then press again.",
+        "אין מה לקרוא. סמנו את הסרטונים או קובצי ה־PDF שאת שמם צריך לקרוא מתוך הקובץ, ולחצו שוב."),
     "ещё не прочитано": ("not read yet", "עדיין לא נקרא"),
     "докладчик из имени файла, проверьте": ("speaker from the file name, check", "המרצה מתוך שם הקובץ, לבדוק"),
     "автор из адреса сайта в имени, проверьте": ("author from the site address in the name, check", "המחבר מתוך כתובת האתר שבשם, לבדוק"),
