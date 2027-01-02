@@ -9,7 +9,8 @@ from PySide6.QtCore import Qt
 
 from tests.base import Temporary, Windowed, application
 
-from core import content, dupes, models, names, samples, scan  # noqa: E402
+from core import actions, content, dupes, expand, facts, folders, i18n, models, names, samples, scan, typos  # noqa: E402
+from core.journal import Journal  # noqa: E402
 from tests.test_read import FakeReader, lines  # noqa: E402
 
 REAL_MODELS = models.folder()
@@ -118,6 +119,42 @@ class NamesFromInside(Temporary):
         shown = lines(("Подарок: восстановление по", 0.09, 0.3), ("утренней системе", 0.05, 0.45))
         self.assertEqual(content.from_screen(shown, {})[0], "Подарок: восстановление по утренней системе")
         self.assertEqual(content.from_screen(lines(("Дыхание и сон для", 0.09, 0.3)), {})[0], "Дыхание и сон")
+
+    def test_waiting_screens_adverts_and_cut_sentences_are_no_titles(self):
+        for text in ("Трансляция скоро начнется", "Вебинар скоро начнётся!", "Мы начнем через пять минут",
+                     "Вы получите простые упражнения, чтобы", "Бонус тем, кто останется %",
+                     "Скидка только сегодня", "Спасибо за внимание", "Как сделать так, чтобы", "Всё о том, что я"):
+            self.assertEqual(content.from_screen(lines((text, 0.09, 0.3)), {})[0], "", text)
+            self.assertEqual(content.title_from(text), "", text)
+
+    def test_signs_from_the_picture_never_reach_the_name(self):
+        self.assertEqual(content.title_from("| Здоровые суставы % @ ~ ы"), "Здоровые суставы")
+        self.assertEqual(content.title_from("Омега-3 и витамин D: 100% пользы"), "Омега-3 и витамин D: 100% пользы")
+
+    def test_the_title_slide_after_the_waiting_screen_is_found(self):
+        reader = FakeReader()
+        reader.screens["a.mp4"] = lines(("Трансляция скоро начнется", 0.09, 0.4))
+        reader.later["a.mp4"] = lines(("Здоровые суставы без боли", 0.09, 0.3), ("Спикер: Мария Крылова", 0.04, 0.6))
+        found = content.read(self.root / "a.mp4", 3600.0, reader, {})
+        self.assertEqual((found.title, found.author), ("Здоровые суставы без боли", "Мария Крылова"))
+
+    def test_the_announced_topic_wins_over_a_slide_that_names_nobody(self):
+        reader = FakeReader()
+        reader.screens["a.mp4"] = lines(("Упражнение для шеи", 0.09, 0.4))
+        reader.spoken["a.mp4"] = "Тема вебинара: здоровые суставы без боли. Меня зовут Мария Крылова."
+        found = content.read(self.root / "a.mp4", 3600.0, reader, {})
+        self.assertEqual((found.title, found.source), ("Здоровые суставы без боли", "speech"))
+
+    def test_with_nothing_but_adverts_the_name_stays(self):
+        reader = FakeReader()
+        reader.screens["a.mp4"] = lines(("Бонус тем, кто останется %", 0.09, 0.4))
+        self.assertEqual(content.read(self.root / "a.mp4", 3600.0, reader, {}).title, "")
+
+    def test_the_further_pictures_are_other_moments(self):
+        first, later = content.moments_of(3600.0), content.moments_of(3600.0, more=True)
+        self.assertFalse(set(first) & set(later))
+        self.assertIn(600.0, later)
+        self.assertEqual(content.moments_of(2.0, more=True), [0.2, 0.3, 0.7, 1.3])
 
     def test_when_no_topic_is_said_the_frequent_words_are_taken(self):
         speech = ("Сердцу нужен отдых. Давление и сердце связаны. Если давление растёт, сердце устаёт. "
@@ -286,6 +323,197 @@ class CopiesGetNames(Windowed):
         self.wait()
         self.assertEqual(self.row("2" * 32 + ".pdf")[1:],
                          ["Здоровая спина без боли.pdf", "read from the picture of the first page, check"])
+
+
+class SameRecording(Temporary):
+    """Equal length proves nothing: the sound and the pictures decide."""
+
+    def find(self):
+        return dupes.find(scan.scan(self.root, [], {})[0])
+
+    def test_one_talk_saved_twice_under_two_names(self):
+        samples.video(self.root / "Объявление о занятии по осанке.mp4", seconds=20, width=640, height=480, voice=1)
+        samples.video(self.root / "Осанка д.2.mp4", seconds=20, voice=1)
+        removals, unclear = self.find()
+        self.assertEqual([(r.remove.name, r.keep.name) for r in removals],
+                         [("Объявление о занятии по осанке.mp4", "Осанка д.2.mp4")])
+        self.assertIn("сверены звук и кадры", removals[0].reason)
+        self.assertEqual(unclear, [])
+
+    def test_two_talks_of_one_length_both_stay(self):
+        samples.video(self.root / "Осанка.mp4", seconds=20, width=640, height=480, voice=1)
+        samples.video(self.root / "Дыхание.mp4", seconds=20, voice=2)
+        removals, unclear = self.find()
+        self.assertEqual(removals, [])
+        self.assertEqual([why for _, _, why in unclear], [i18n.tr("разные записи: звук или кадры не совпадают")])
+
+    def test_silent_files_are_never_called_one_recording_by_their_pictures(self):
+        samples.video(self.root / "Осанка.mp4", seconds=20, width=640, height=480)
+        samples.video(self.root / "Дыхание.mp4", seconds=20)
+        self.assertEqual(self.find()[0], [])
+
+    def test_stray_codes_leave_the_name(self):
+        samples.video(self.root / "Курс &quot;Гибкая спина&quot; занятие.mp4", seconds=1)
+        item = scan.scan(self.root, [], {})[0][0]
+        self.assertNotIn("quot", item.proposed)
+        self.assertIn("Гибкая спина", item.proposed)
+
+
+class Series(Temporary):
+    """Files of one course are offered one folder, wherever the day stands in the name."""
+    NAMES = ("Крепкие колени и стопы. День 1 - проверка.mp4",
+             "2-й день - Крепкие колени и стопы в домашних условиях.mp4",
+             "3й день - Крепкие колени и стопы.mp4")
+    TITLE = "Крепкие колени и стопы"
+
+    def items(self, names, below=""):
+        (self.root / below).mkdir(parents=True, exist_ok=True)
+        found = []
+        for name in names:
+            path = self.root / below / name
+            path.write_bytes(name.encode())
+            item = scan.Item(path, path.stat().st_size, 0.0, 0.0, scan.kind_of(path), below=below)
+            item.proposed = name
+            found.append(item)
+        return found
+
+    def test_three_days_of_one_course_get_one_folder(self):
+        items = self.items(self.NAMES + ("Совсем другое занятие.mp4",))
+        moves = folders.plan(self.root, items, [])
+        self.assertEqual({m.item.name: m.folder for m in moves}, {name: self.TITLE for name in self.NAMES})
+        self.assertTrue(all(m.new_folder and m.series for m in moves))
+        for move in moves:
+            self.assertTrue(actions.move(move, self.root, Journal()))
+        self.assertEqual(sorted(p.name for p in (self.root / self.TITLE).iterdir()), sorted(self.NAMES))
+
+    def test_inside_a_folder_the_course_folder_stays_inside_it(self):
+        items = self.items(self.NAMES, below="Разное")
+        moves = folders.plan(self.root, items, [])
+        self.assertEqual({m.folder for m in moves}, {os.path.join("Разное", self.TITLE)})
+        self.assertTrue(actions.move(moves[0], self.root, Journal()))
+        self.assertEqual(moves[0].item.path.parent, self.root / "Разное" / self.TITLE)
+
+    def test_a_folder_of_the_course_is_not_filled_again(self):
+        self.assertEqual(folders.plan(self.root, self.items(self.NAMES, below=self.TITLE), []), [])
+
+    def test_an_existing_folder_of_the_course_is_used(self):
+        items = self.items(self.NAMES)
+        (self.root / self.TITLE.lower()).mkdir()
+        moves = folders.plan(self.root, items, [])
+        self.assertEqual({(m.folder, m.new_folder) for m in moves}, {(self.TITLE.lower(), False)})
+
+    def test_one_day_or_two_courses_are_no_series(self):
+        one = self.items(("Крепкие колени и стопы. День 1.mp4", "Крепкие колени и стопы.mp4"))
+        self.assertEqual(folders.plan(self.root, one, []), [])
+        two = self.items(("Здоровый сон и отдых. День 1.mp4", "Гибкая шея и плечи. День 2.mp4"))
+        self.assertEqual(folders.plan(self.root, two, []), [])
+
+    def test_an_authors_own_folder_gets_course_folders_and_nothing_else(self):
+        self.root = self.root / "Крылова"
+        days = ("Крылова. Крепкие колени и стопы. д.2..mp4", "М. Крылова Крепкие колени  и стопы д.3..mp4",
+                "Крепкие колени и стопы д.1 от0907.mp4")
+        items = self.items(days + ("Крылова. Гибкая шея д.1.mp4",))
+        for item in items:
+            item.author = "Крылова" if "Крылова" in item.name else ""
+        moves = folders.plan(self.root, items, [], ["Крылова"])
+        self.assertEqual({m.item.name: m.folder for m in moves}, {name: "Крепкие колени и стопы" for name in days})
+
+    def test_shortened_words_are_the_same_course(self):
+        items = self.items(("Секр. крепкого сна и отдыха д.1.mp4", "Секреты крепкого сна и отдыха д.2.mp4"))
+        self.assertEqual([title for title, _ in folders.series(items)], ["Секреты крепкого сна и отдыха"])
+
+    def test_identical_files_in_folders_are_shown_and_never_offered_for_deletion(self):
+        inside = self.items(("а.mp4",), below="один") + self.items(("а.mp4",), below="два")
+        removals, unclear = dupes.find([], filed=inside)
+        self.assertEqual(removals, [])
+        self.assertEqual([why for _, _, why in unclear], [i18n.tr("одинаковые файлы в папках")])
+
+    def test_part_and_lesson_numbers_count_too(self):
+        items = self.items(("Гибкая шея и плечи, часть 1.pdf", "Гибкая шея и плечи. 2 часть.pdf"))
+        self.assertEqual([title for title, members in folders.series(items) if len(members) == 2],
+                         ["Гибкая шея и плечи"])
+
+
+class FullNames(Temporary):
+    """Hand-shortened and misspelt names are written out when something in the folder confirms the words."""
+
+    def items(self, *names_):
+        found = []
+        for name in names_:
+            item = scan.Item(self.root / name, 1, 0.0, 0.0, "video")
+            item.proposed = name
+            found.append(item)
+        typos.fix(found)
+        expand.fix(found)
+        return found
+
+    def proposed(self, *names_):
+        return [item.proposed for item in self.items(*names_)]
+
+    def test_shortened_words_take_the_spelling_of_the_other_names(self):
+        self.assertEqual(
+            self.proposed("Безоасное очищение орг-ма д1.mp4", "Безопасное очищение организма д.2..mp4"),
+            ["Безопасное очищение организма. День 1.mp4", "Безопасное очищение организма. День 2.mp4"])
+
+    def test_a_typo_is_corrected(self):
+        self.assertEqual(self.proposed("Дигностика суставов.mp4"), ["Диагностика суставов.mp4"])
+
+    def test_a_cut_word_that_nothing_confirms_is_pointed_out_and_left(self):
+        item = self.items("Гибк. перезагр спины.mp4")[0]
+        self.assertEqual(item.proposed, "Гибк. перезагр спины.mp4")
+        self.assertIn("перезагр", item.note)
+        self.assertTrue(item.needs_reading)
+
+    def test_the_file_itself_can_confirm_the_words(self):
+        item = self.items("Мягкая перезагр спины д.3.mp4")[0]
+        content.apply(item, content.Found("Другое", "", "screen", "Мягкая перезагрузка спины за неделю"),
+                      lambda name: False)
+        self.assertEqual(item.proposed, "Мягкая перезагрузка спины. День 3.mp4")
+
+    def test_a_vitamin_is_not_a_day(self):
+        self.assertEqual(self.proposed("Витамин D3 и сон.mp4"), ["Витамин D3 и сон.mp4"])
+        self.assertEqual(self.proposed("Гибкость D1.mp4", "Гибкость D2.mp4"),
+                         ["Гибкость. День 1.mp4", "Гибкость. День 2.mp4"])
+
+    def test_the_days_of_one_course_get_one_name(self):
+        items = []
+        for name in ("Крылова 5секрет. крепк. сна и отдыха. д.2..mp4", "Крылова 5 секрет. крепкоо сна и отдыха. д.3.mp4",
+                     "Крылова 5 секрет . крепк. сна и отдыха. д.4..mp4",
+                     "Крылова 5 секретов крепкого сна и спокойного отдыха.mp4"):
+            item = scan.Item(self.root / name, 1, 0.0, 0.0, "video")
+            scan.propose(item, {"крылова": "Крылова"})
+            items.append(item)
+        typos.fix(items)
+        expand.fix(items)
+        folders.unify(self.root, items)
+        self.assertEqual([item.proposed for item in items[:3]],
+                         [f"Крылова. 5 секретов крепкого сна и отдыха. День {day}.mp4" for day in (2, 3, 4)])
+        self.assertNotIn("День", items[3].proposed)  # maybe another course: only pointed out
+        self.assertIn("крепкого сна и отдыха", items[3].note)
+
+
+class KeptBetweenRuns(Temporary):
+    def test_a_second_run_does_not_compare_again(self):
+        samples.video(self.root / "Осанка долгая запись.mp4", seconds=20, width=640, height=480, voice=1)
+        samples.video(self.root / "Осанка д.2.mp4", seconds=20, voice=1)
+        first = dupes.find(scan.scan(self.root, [], {})[0])[0]
+        with mock.patch("core.alike.verdict", side_effect=AssertionError("compared again")):
+            again = dupes.find(scan.scan(self.root, [], {})[0])[0]
+        self.assertEqual([r.remove.name for r in again], [r.remove.name for r in first])
+        self.assertTrue(facts.Facts().data)
+
+    def test_recordings_in_folders_are_compared_and_never_deleted(self):
+        found = []
+        for folder, size in (("один", 160), ("два", 640)):
+            (self.root / folder).mkdir()
+            path = self.root / folder / f"Запись {size}.mp4"
+            samples.video(path, seconds=20, width=size, height=480 if size == 640 else 120, voice=1)
+            stat = path.stat()
+            found.append(scan.Item(path, stat.st_size, stat.st_mtime, 0.0, "video", below=folder))
+        removals, unclear = dupes.find([], filed=found)
+        self.assertEqual(removals, [])
+        self.assertEqual([why for _, _, why in unclear],
+                         [i18n.tr("та же запись; файлы в папках программа не удаляет")])
 
 
 if __name__ == "__main__":

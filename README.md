@@ -32,7 +32,7 @@ Your files never leave the computer. Built with Claude Code.
 | --- | --- | --- |
 | **Rename** | *Before → After* for every file whose name can be improved. Any new name can be typed over. A button reads the names from the files themselves. | Renames the ticked files. |
 | **Copies** | Which file goes and which stays, and why. Unclear cases are listed separately. | Moves the ticked copies to the Recycle Bin. |
-| **By folders** | Which files and course folders go into which author folder. | Moves them. |
+| **By folders** | Which files and course folders go into which author folder, and which files of one course go into one folder. | Moves them. |
 | **No author** | Files with no known author. | Moves videos or PDFs into a separate folder. |
 | **Summary** | Counts, everything skipped with the reason, and the log. | |
 | **Copy to OnKey disk** | What the external disk (or any chosen folder) does not have yet. | Copies it and checks every copy. |
@@ -66,7 +66,7 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.6.0 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.6.1 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
@@ -94,8 +94,8 @@ ticks.
 
 ### Read names from the files
 
-Files in the folders inside the chosen one get new names too, each in its own folder: nothing is moved out,
-sorted or deleted there. **Select all** on the Rename tab ticks them as well.
+Files in the folders inside the chosen one get new names too, each in its own folder: nothing is moved out or
+deleted there. **Select all** on the Rename tab ticks them as well.
 
 Every file is offered a proper name. A PDF called by a hash or one Latin word takes the heading of its first
 page. When that is not enough, the program opens the file itself after the scan (the **Read names from the
@@ -131,6 +131,20 @@ then **Confirm copying**. Subfolders are copied too and the source is never chan
 
 ## The rules it follows
 
+### Names written out
+
+- A shortened word (`крепк.`, `орг-ма`) becomes the full one only when another name in the folder, or the text
+  and speech of the file itself, says which word it is. Otherwise it stays, and the note says so.
+- A slip of the keyboard is corrected when exactly one word fits. A short day mark (`д.2`) becomes `День 2`.
+- Numbered files whose names differ only in such ways get one and the same name.
+- All of these are suggestions: nothing is renamed without a tick.
+
+### Large folders
+
+The first run reads every video that has to be compared, which takes long on hundreds of gigabytes. What was
+found out is kept, so a stopped or repeated run does not read those files again. Full fingerprints are taken
+only of files whose sizes match.
+
 ### Where the author and title come from
 
 1. The file name: `Author. Title`, `Author - Title`, `Title - Name Surname` or `Title (Name Surname)`.
@@ -148,11 +162,14 @@ Guesses (an author read from the text of a PDF, or a single word that may be an 
 | --- | --- | --- |
 | Exact copy | Same size and same MD5. Compared once more just before deleting. | The clearest, oldest name. |
 | Same recording | Identical video and sound data, only the labels differ. With different subtitles or attachments both are kept. | The clearest, oldest name. |
-| Two qualities | Same title once quality and copy marks are removed, same length (within half a second), different resolution, the file that stays has sound, no fewer sound tracks, and is not cut off or holed. | **The smaller file**; the bigger one goes to the Recycle Bin. |
+| Two qualities | Same title once quality and copy marks are removed, same length (within half a second), different resolution, and the sound and pictures do not say otherwise. | **The smaller file**; the bigger one goes to the Recycle Bin. |
+| One recording under two names, or encoded again | Length within a second and a half, and the sound and pictures agree at eight places spread over the file. Equal length alone, or pictures without sound, prove nothing. | The smaller file (of two equal ones, the better name). |
 
 | Already filed | Same size and MD5 as a file in one of the subfolders. | The file in the subfolder; the top one goes to the Recycle Bin. |
 
-Anything else is listed as unclear and left alone. Only top-level files are ever offered for deletion.
+In the last two cases the file that stays must have sound, no fewer sound tracks, the same subtitles, and must not be
+cut off or holed. Other alike pairs are listed with the reason why both stay. Identical files in two folders are
+shown too. Only top-level files are ever offered for deletion.
 
 ### Sorting into folders
 
@@ -160,10 +177,14 @@ Anything else is listed as unclear and left alone. Only top-level files are ever
 - Two people with the same surname and different first names get separate folders.
 - Course folders (`Surname - Course name`) are moved only when the same author has two or more of them.
 - A link or junction to another place is never used as a target.
+- A file is never offered the folder it already lies in: in an author's own folder, nothing goes into one more.
+- Two or more numbered files of one course ("День 1", "2-й день", "д.3", "Часть 4") are offered one folder with
+  the course's title. Inside a folder, that new folder is made within it.
 
 ### What is never touched
 
-Files in subfolders are only renamed where they lie (never moved, sorted or deleted). Hidden and system files and folders, Coursera files, `.exe` files,
+Files in subfolders are renamed where they lie and never deleted or sorted by author; only the files of one course
+can go into a folder of their own inside the same subfolder. Hidden and system files and folders, Coursera files, `.exe` files,
 shortcuts, `desktop.ini`, `~$` files, `*_links_*.txt` and unfinished downloads.
 
 In **Settings** you can add your own:
@@ -243,6 +264,22 @@ for what it can and cannot find there. When a name says nothing and nothing was 
 stays empty and the note says so.
 
 ## What is new
+
+**1.6.1**
+
+- A waiting screen, an advert or a sentence cut in the middle is no longer offered as a video's title.
+- When the first pictures give no sure title, the program looks further into the recording and listens for
+  the announced topic. Reading such a video takes longer.
+- Stray signs that text recognition finds in a picture never get into a name.
+- Videos and scanned PDFs read by 1.6.0 are read again.
+- Files of one course are offered one folder, however the day is written; an author's own folder is no longer
+  offered to the files that are already in it.
+- Videos of one length are compared by their sound and pictures, so the program says whether they are one
+  recording. Identical files in different folders are shown.
+- Codes such as `&quot;` leave the names, and a drive without a Recycle Bin is announced.
+- Names shortened or misspelt by hand are written out, when another name in the folder or the file itself
+  confirms the words; what cannot be confirmed is pointed out. The days of one course get one name.
+- Recordings in folders inside are compared too. What was already compared is kept for the next run.
 
 **1.6.0**
 

@@ -6,6 +6,15 @@ from pathlib import Path
 from .i18n import tr
 
 
+def no_recycle_bin(folder) -> bool:
+    """A memory stick or a network folder: Windows deletes there for good, after asking."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    drive = Path(folder).anchor
+    return bool(drive) and ctypes.windll.kernel32.GetDriveTypeW(drive) in (2, 4)  # removable, network
+
+
 def to_recycle_bin(path: Path):
     path = os.path.abspath(str(path))
     if sys.platform != "win32":

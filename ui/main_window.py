@@ -11,10 +11,10 @@ from PySide6.QtWidgets import (QApplication, QMessageBox, QCheckBox, QDialogButt
 
 from core import i18n
 from core.i18n import tr
-from core import actions, cancel, content, dupes, folders, names, onkey, paths, scan, state
+from core import actions, cancel, content, dupes, expand, folders, names, onkey, paths, scan, state, typos
 from core import meta
 from core.journal import Journal
-from core.recycle import to_recycle_bin
+from core.recycle import no_recycle_bin, to_recycle_bin
 from core.version import VERSION
 
 from .language import apply_language, language_box
@@ -222,7 +222,7 @@ class MainWindow(Backdrop):
         self.tabs.addTab(self._tab(muted(tr("Копии не стираются: они уходят в Корзину, откуда их можно вернуть.")),
                                    row(self.copy_table.select_all, None), self.copy_table,
                                    row(None, self.delete_button),
-                                   muted(tr("Неясные случаи: программа их не удаляет")), self.unclear_table), tr("Копии"))
+                                   muted(tr("Похожие пары, где остаются оба файла")), self.unclear_table), tr("Копии"))
 
         self.move_table = CheckTable([tr("Что"), tr("В папку"), tr("Пометка")], [True, True, False])
         self.move_button = button(tr("Подтвердить раскладку"), self.do_move, primary=True)
@@ -443,6 +443,9 @@ class MainWindow(Backdrop):
             inner, others, left = scan.below(folder, patterns, known, processed, progress)
             removals, unclear = dupes.find(items, progress, inner + others)
             items, skipped = items + inner, skipped + left
+            typos.fix(items)
+            expand.fix(items)
+            folders.unify(folder, items)
             scan.name_copies(removals, items)
             return items, skipped, known, removals, unclear
 
@@ -455,6 +458,9 @@ class MainWindow(Backdrop):
                                     else tr("Первый запуск для этой папки. Файлов: {new}.", new=new))
             self._apply_read_before()
             self.say(tr("Проверьте таблицы. Ничего ещё не изменено."))
+            if no_recycle_bin(folder):
+                self.say(tr("На этом диске нет Корзины: Windows спросит, удалить ли навсегда. "
+                            "Чтобы сохранить файл, отвечайте «Нет»."), True)
             self._report_damaged()
             self._refresh()
             if self.auto:  # the names must be there without pressing anything else; nothing is renamed
@@ -603,13 +609,23 @@ class MainWindow(Backdrop):
             scan.name_copies(self.removals, self.items)
             self._refresh()
 
+        def settle():  # what one file said also names the other days of its course
+            before = {id(i): i.proposed for i in self.items}
+            folders.unify(self.root, self.items)
+            for item in self.items:
+                if item.proposed != before[id(item)]:
+                    self.ticked.discard(("r", id(item)))  # never a tick on a name nobody has seen
+            self._refresh()
+
         def done(_):
             show()
+            settle()
             self.say(tr("Названия найдены: {count} из {total}. Проверьте их и поставьте галочки.",
                         count=found_count[0], total=len(chosen)))
 
         def stopped():
             show()  # what was already read is not thrown away
+            settle()
             self.say(tr("Остановлено. Ничего не изменено."), True)
 
         self._start(job, done, stopped, step=show)
@@ -664,28 +680,27 @@ class MainWindow(Backdrop):
                 self.rename_table.hint(line, item.heard)
 
         def where(item):
-            if item.below:
-                return item.shown
-            return f"{item.path.parent.name}{os.sep}{item.name}" if item.moved else item.name
+            return f"{item.path.parent.name}{os.sep}{item.name}" if item.moved else item.shown
 
         self.copy_table.fill([(r, [f"{r.remove.shown}  ({size_text(r.remove.size)})",
                                    f"{where(r.keep)}  ({size_text(r.keep.size)})", r.reason],
                                ("d", id(r.remove)) in self.ticked, "") for r in pending])
-        self.unclear_table.fill([(None, [a.name, b.name, why], False, "warn")
+        self.unclear_table.fill([(None, [a.shown, b.shown, why], False, "warn")
                                  for a, b, why in self.unclear if not a.gone and not b.gone])
 
         lines = []
-        # only what lies at the top is sorted into folders: a file inside one stays where it is
-        top = [i for i in self.items if not i.below]
-        for move in folders.plan(self.root, top, self.settings["exclusions"], self.settings["keep_in_root"],
+        # a file inside a folder never leaves it: only the files of one course get a folder there
+        for move in folders.plan(self.root, self.items, self.settings["exclusions"], self.settings["keep_in_root"],
                                  self.known):
             copy = move.item is not None and id(move.item) in copies
-            what = move.source.name if move.item else tr("[папка курса] {name}", name=move.source.name)
+            what = move.item.shown if move.item else tr("[папка курса] {name}", name=move.source.name)
             guess = move.item is not None and move.item.guess
             waits = move.item is not None and move.item.proposed != move.item.name
             note = tr("это копия, сначала вкладка «Копии»") if copy else \
                 tr("сначала вкладка «Переименование»") if waits else \
                 tr("автор угадан по тексту, проверьте") if guess else \
+                tr("одна серия, новая папка") if move.series and move.new_folder else \
+                tr("одна серия") if move.series else \
                 tr("новая папка") if move.new_folder else ""
             key = self._move_key(move)
             ticked = not copy and key in self.ticked

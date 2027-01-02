@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 
 from .i18n import tr
-from . import cancel, meta, names
+from . import alike, cancel, facts, meta, names
 
 
 @dataclass
@@ -57,11 +57,18 @@ def original_order(item):
 
 
 def _cached(item, key, function):
+    """Found out once: kept on the item, and between runs for a file of this size and time."""
     if key not in item.cache:
-        try:
-            item.cache[key] = function(item.path)
-        except OSError:  # busy or unreadable: it is compared with nothing
-            item.cache[key] = ""
+        known = item.cache.get("facts")
+        value = known.get(known.of(item), key) if known else None
+        if value is None:
+            try:
+                value = function(item.path)
+            except OSError:  # busy or unreadable: it is compared with nothing
+                value = ""
+            if known and value not in ("", None) and not (key == "video" and not value["duration"]):
+                known.set(known.of(item), key, value)
+        item.cache[key] = value
     return item.cache[key]
 
 
@@ -77,6 +84,16 @@ def _groups(items, key):
 def find(items, progress=None, filed=()):
     """filed: files in the subfolders; a top-level file identical to one of them is a copy of it.
     Returns (removals, unclear) where unclear is a list of (item, item, why)."""
+    known = facts.Facts()
+    for item in list(items) + list(filed):
+        item.cache["facts"] = known
+    try:
+        return _find(items, progress, filed, known)
+    finally:  # also when it is stopped: the next run goes on from here
+        known.save()
+
+
+def _find(items, progress, filed, known):
     live = [i for i in items if not i.gone and i.size > 0]
     removals, unclear, removed = [], [], set()
 
@@ -109,11 +126,21 @@ def find(items, progress=None, filed=()):
         for same in _groups(group, lambda i: _cached(i, "md5", meta.md5)):
             add(same, tr("полная копия (md5)"), exact=True)
 
-    videos = [i for i in live if i.kind == "video" and id(i) not in removed]
-    for number, item in enumerate(videos):
+    # identical files that both lie in folders inside: they are shown, never offered for deletion
+    inside = [i for i in filed if i.below and not i.gone and i.size > 0]
+    for group in _groups(inside, lambda i: i.size):
         cancel.check()
         if progress:
-            progress(tr("Проверяю видео: {name}", name=item.name), number, len(videos))
+            progress(tr("Сравниваю: {name}", name=group[0].name), 0, 0)
+        for same in _groups(group, lambda i: _cached(i, "md5", meta.md5)):
+            unclear.extend((same[0], other, tr("одинаковые файлы в папках")) for other in same[1:])
+
+    videos = [i for i in live if i.kind == "video" and id(i) not in removed]
+    within = [i for i in filed if i.below and i.kind == "video" and not i.gone and i.size > 0]
+    for number, item in enumerate(videos + within):
+        cancel.check()
+        if progress:
+            progress(tr("Проверяю видео: {name}", name=item.name), number, len(videos) + len(within))
         _cached(item, "video", meta.video_info)
 
     # 2. identical picture and sound
@@ -121,7 +148,11 @@ def find(items, progress=None, filed=()):
         info = item.cache["video"]
         return (round(info["duration"]), info["width"], info["height"], info["audio"]) if info["duration"] else None
 
-    for group in _groups(videos, alike):
+    def near_in_size(group):  # other labels in the file change its size very little
+        sizes = sorted(i.size for i in group)
+        return [i for i in group if sum(abs(i.size - s) <= max(1 << 20, s // 50) for s in sizes) > 1]
+
+    for group in map(near_in_size, _groups(videos, alike)):
         if progress:
             progress(tr("Сравниваю: {name}", name=group[0].name), 0, 0)
         for same in _groups(group, lambda i: _cached(i, "streams", meta.stream_hash)):
@@ -134,41 +165,113 @@ def find(items, progress=None, filed=()):
             unclear.extend((first[0], other, tr("те же видео и звук, но разные субтитры или вложения"))
                            for other in first[1:])
 
-    # 3. one video in two qualities
+    _recordings(videos + within, removed, removals, unclear, progress, known)
+    return removals, unclear
+
+
+SAME_LENGTH = 1.5       # seconds: only such videos can be one recording
+
+
+def _in_the_way(goes, stays) -> str:
+    """Why the file that would stay cannot replace the other one; '' when it can."""
+    vgoes, vstays = goes.cache["video"], stays.cache["video"]
+    if vgoes["audio"] and not vstays["audio"]:
+        return tr("у меньшего файла нет звука")
+    if vgoes["audio"] > vstays["audio"]:
+        return tr("у меньшего файла меньше звуковых дорожек")
+    if _cached(goes, "extras", meta.extras_hash) not in ("none", _cached(stays, "extras", meta.extras_hash)):
+        return tr("те же видео и звук, но разные субтитры или вложения")
+    if not _cached(stays, "whole", lambda path: meta.complete(path, vstays["duration"])):
+        return tr("файл, который должен остаться, похоже обрывается раньше конца")
+    return ""
+
+
+def _verdict(a, b, known, heard) -> str:
+    """alike.verdict, remembered for this pair of files between runs."""
+    pair = "~".join(sorted((known.of(a), known.of(b))))
+    found = known.get(pair, "verdict")
+    if found is None:
+        found = alike.verdict(a, b, heard)
+        known.set(pair, "verdict", found)
+    return found
+
+
+def _recordings(videos, removed, removals, unclear, progress, known):
+    """3. One recording saved twice: in two qualities, under two names, or encoded again. Of equal length
+    and different data, so the sound and the pictures themselves are compared. The smaller file stays.
+    A file in a folder is never deleted; a top-level copy of it may be."""
     videos = sorted((i for i in videos if id(i) not in removed and i.cache["video"]["duration"]),
                     key=lambda i: i.cache["video"]["duration"])
+    kept, heard = set(), {}
     for index, a in enumerate(videos):
         for b in videos[index + 1:]:
             cancel.check()
-            if b.cache["video"]["duration"] - a.cache["video"]["duration"] > 0.5:
+            gap = b.cache["video"]["duration"] - a.cache["video"]["duration"]
+            if gap > SAME_LENGTH:
                 break
             if id(a) in removed or id(b) in removed:
                 continue
             va, vb = a.cache["video"], b.cache["video"]
             pixels_a, pixels_b = va["width"] * va["height"], vb["width"] * vb["height"]
             similar = similar_titles(a, b)
-            if not similar:
-                # equal length alone proves nothing; report it only for clearly different qualities
-                if pixels_a != pixels_b and abs(va["duration"] - vb["duration"]) <= 0.3:
-                    unclear.append((a, b, tr("одна длительность, но разные названия")))
+            if progress:
+                progress(tr("Сверяю записи: {name}", name=a.name), index, len(videos))
+            found = _verdict(a, b, known, heard)
+            if a.below or b.below:
+                _with_folders(a, b, found, similar, removed, removals, unclear)
                 continue
-            if pixels_a == pixels_b:
-                unclear.append((a, b, tr("похожи, но разрешение одинаковое, а файлы разные")))
+            # the same title in two qualities is one recording unless the content says otherwise
+            two_qualities = similar and pixels_a != pixels_b and gap <= 0.5 and found != "different"
+            if found != "same" and not two_qualities:
+                if similar or (pixels_a != pixels_b and gap <= 0.3):
+                    unclear.append((a, b, tr("разные записи: звук или кадры не совпадают") if found == "different"
+                                    else tr("не удалось проверить, одна ли это запись")))
                 continue
-            big, small = (a, b) if a.size > b.size else (b, a)
-            vbig, vsmall = big.cache["video"], small.cache["video"]
-            if a.size == b.size or vbig["width"] * vbig["height"] < vsmall["width"] * vsmall["height"]:
+            stays, goes = sorted((a, b), key=lambda i: (i.size, original_order(i)))
+            if abs(a.size - b.size) <= 0.03 * max(a.size, b.size) and pixels_a == pixels_b:
+                stays, goes = sorted((a, b), key=original_order)  # no difference in quality: the better name
+            if id(goes) in kept:
+                stays, goes = goes, stays
+            vstays, vgoes = stays.cache["video"], goes.cache["video"]
+            smaller = vstays["width"] * vstays["height"]
+            bigger = vgoes["width"] * vgoes["height"]
+            if two_qualities and found != "same" and (a.size == b.size or bigger < smaller):
                 unclear.append((a, b, tr("большее разрешение при меньшем размере")))
-            elif not vsmall["audio"]:
-                unclear.append((a, b, tr("у меньшего файла нет звука")))
-            elif vbig["audio"] > vsmall["audio"]:
-                unclear.append((a, b, tr("у меньшего файла меньше звуковых дорожек")))
-            elif _cached(big, "extras", meta.extras_hash) not in ("none", _cached(small, "extras", meta.extras_hash)):
-                unclear.append((a, b, tr("те же видео и звук, но разные субтитры или вложения")))
-            elif not _cached(small, "whole", lambda path: meta.complete(path, vsmall["duration"])):
-                unclear.append((a, b, tr("файл, который должен остаться, похоже обрывается раньше конца")))
+                continue
+            problem = tr("не удалось проверить, одна ли это запись") if id(goes) in kept else _in_the_way(goes, stays)
+            if problem:
+                unclear.append((a, b, problem))
+                continue
+            if found != "same":
+                reason = tr("то же видео: остаётся {keep}p, удаляется {remove}p",
+                            keep=vstays["height"], remove=vgoes["height"])
+            elif bigger > smaller:
+                reason = tr("та же запись (сверены звук и кадры): у удаляемой качество выше, {remove}p против {keep}p",
+                            keep=vstays["height"], remove=vgoes["height"])
+            elif bigger < smaller:
+                reason = tr("та же запись (сверены звук и кадры): остаётся меньший файл с лучшим качеством")
+            elif goes.size > stays.size * 1.03:
+                reason = tr("та же запись (сверены звук и кадры): удаляется больший файл того же разрешения")
             else:
-                removals.append(Removal(big, small, tr("то же видео: остаётся {keep}p, удаляется {remove}p",
-                                                  keep=vsmall["height"], remove=vbig["height"])))
-                removed.add(id(big))
-    return removals, unclear
+                reason = tr("та же запись (сверены звук и кадры), качество одинаковое")
+            removals.append(Removal(goes, stays, reason))
+            removed.add(id(goes))
+            kept.add(id(stays))
+
+
+def _with_folders(a, b, found, similar, removed, removals, unclear):
+    if found != "same":
+        if similar:
+            unclear.append((a, b, tr("разные записи: звук или кадры не совпадают") if found == "different"
+                            else tr("не удалось проверить, одна ли это запись")))
+        return
+    if a.below and b.below:
+        unclear.append((a, b, tr("та же запись; файлы в папках программа не удаляет")))
+        return
+    goes, stays = (b, a) if a.below else (a, b)
+    problem = _in_the_way(goes, stays)
+    if problem:
+        unclear.append((goes, stays, problem))
+        return
+    removals.append(Removal(goes, stays, tr("та же запись, что и файл из папки (сверены звук и кадры)")))
+    removed.add(id(goes))

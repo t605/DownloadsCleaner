@@ -243,6 +243,16 @@ def _written_title(path: Path):
 
 
 def propose(item: Item, known: dict):
+    _propose(item, known)
+    if item.kind == "other":
+        return
+    stem = item.proposed[:len(item.proposed) - len(item.path.suffix)]
+    if names.unescape(stem) != stem:  # nothing else to change, but "&quot;" does not belong in a name
+        item.proposed = names.sanitize(names.unescape(stem)) + item.path.suffix.lower()
+        item.note = item.note or tr("лишние значки из названия убраны")
+
+
+def _propose(item: Item, known: dict):
     item.proposed, item.author, item.note, item.guess = item.name, "", "", False
     item.unclear = item.needs_reading = False
     if item.kind == "other":

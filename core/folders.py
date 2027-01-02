@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from . import names
+from .i18n import tr
 from .paths import is_link
 from .scan import NO_AUTHOR_PDF, NO_AUTHOR_VIDEO, SERVICE_DIRS, COURSERA, excluded
 
@@ -16,6 +17,221 @@ class Move:
     folder: str                 # name of the top-level folder it goes into
     item: object = None         # the file Item; None for a course folder
     new_folder: bool = False
+    series: bool = False        # grouped because the names carry one course title
+
+
+# "День 1", "2-й день", "3й день", "Часть 4", "д.2": where it stands in the name does not matter
+UNIT = r"(?:день|часть|урок|занятие|лекция|модуль|вебинар|эфир|day|part|lesson)"
+NUMBER = re.compile(rf"(?i)(?<!\w)(?:{UNIT}\s*[№#]?\s*(\d{{1,3}})|"
+                    rf"(\d{{1,3}})\s*(?:-?\s*(?:ый|ой|ий|ая|ое|й|я|е))?\s*-?\s*{UNIT}|"
+                    rf"(?:д|дн|ч|ур)\.\s*(\d{{1,3}}))(?!\w)")
+DATE = re.compile(r"(?i)(?<!\w)от\s*\d[\d.\-]{2,}|(?<!\d)\d{1,2}\.\d{1,2}\.\d{2,4}|\(\d{4}[.\-]\d\d[.\-]\d\d[^)]*\)")
+FIRSTS = "|".join(sorted(names.FIRST_NAMES, key=len, reverse=True))
+
+
+def _word(written: str):
+    """(plain word, may be cut short: it ends with a dot, written as it stands)."""
+    return re.sub(r"\W+", "", names.norm(written)), written.endswith("."), written
+
+
+def _same(a, b) -> bool:
+    """One word, also when one of the two is shortened: "молод." and "молодости"."""
+    return a[0] == b[0] or a[1] and len(a[0]) >= 3 and b[0].startswith(a[0]) \
+        or b[1] and len(b[0]) >= 3 and a[0].startswith(b[0])
+
+
+def _common(left, right) -> int:
+    count = 0
+    while count < min(len(left), len(right)) and _same(left[count], right[count]):
+        count += 1
+    return count
+
+
+@lru_cache(maxsize=4096)
+def _signed(surname: str):
+    return re.compile(rf"(?i)(?<!\w)(?:(?:[^\W\d_]\.|(?:{FIRSTS})(?!\w))\s*){{0,2}}{re.escape(surname)}(?!\w)[.,]?")
+
+
+def _parts(item, authors):
+    """(number or None, the parts of the name as lists of words), the number and the author taken out."""
+    stem = names.clean_stem(Path(item.proposed or item.name).stem)
+    # with an initial before it, with only the surname or with none: one course. A big folder has many
+    # authors, so only those whose surname is a word of this name are looked for
+    for word in set(re.findall(r"[\w\-]+", stem.lower())) if authors else ():
+        if word in authors:
+            stem = _signed(authors[word]).sub(" | ", stem)
+    stem = DATE.sub(" | ", stem)
+    stem = re.sub(r"(\d)(?=[^\W\d_]{3,})", r"\1 ", stem)     # "5секрет" -> "5 секрет"
+    stem = re.sub(r"\s+\.(?=\s)", ".", stem)                  # "секрет . здоровья"
+    match = NUMBER.search(stem)
+    number = int(next(g for g in match.groups() if g)) if match else None
+    pieces = []
+    for piece in re.split(r"\||\s+[-—–.]+\s+|\s*[()]\s*", NUMBER.sub(" | ", stem)):
+        words = [w for w in (_word(w.strip(",-—–")) for w in piece.split()) if w[0]]
+        if not words:
+            continue
+        pieces.append(words)
+        # "Название. Подзаголовок": the part before a full stop may be the title by itself
+        pieces += [words[:at + 1] for at, word in enumerate(words[:-1]) if word[2].endswith((".", "!", "?", ":"))]
+    return number, pieces
+
+
+def series(items, authors=()):
+    """[(course title, its files)]: at least two differently numbered files that carry the same title.
+    authors: surnames that may stand in a name and are not part of the title."""
+    surnames = {name.lower(): name for name in authors}
+    parsed = {id(i): (i, *_parts(i, surnames)) for i in items}
+    begins = {}     # the first letters of the first two words of a part -> the parts that start so
+
+    def start(words):
+        return words[0][0][:3], words[1][0][:3]
+
+    for key, (_, _, pieces) in parsed.items():
+        for words in pieces:
+            if len(words) >= 2:
+                begins.setdefault(start(words), []).append((words, key))
+
+    candidates = {}  # plain words of a possible title -> the words
+
+    def candidate(words):
+        candidates.setdefault(tuple(w[0] for w in words), words)
+
+    for found in begins.values():
+        numbered = sorted((f for f in found if parsed[f[1]][1] is not None), key=lambda f: [w[0] for w in f[0]])
+        for words, _ in numbered:
+            candidate(words)
+        for (left, one), (right, other) in zip(numbered, numbered[1:]):
+            same = _common(left, right)
+            while same and left[same - 1][0] in names.DANGLING:
+                same -= 1
+            if same >= 3 and one != other:  # "X дома" and "X на работе": the title is the "X"
+                candidate(left[:same])
+
+    def holders(words):
+        """file -> how its own name spells the title"""
+        found = {}
+        for other, key in begins.get(start(words), ()):
+            if _common(other, words) == len(words):
+                found.setdefault(key, other[:len(words)])
+        return found
+
+    held = {plain: holders(words) for plain, words in candidates.items()}
+    taken, result = set(), []
+    def days(plain):
+        return len({parsed[key][1] for key in held[plain]} - {None})
+
+    for plain in sorted(candidates, key=lambda p: (-days(p), -len(p), -len(held[p]), p)):
+        members = {key: words for key, words in held[plain].items() if key not in taken}
+        if len({parsed[key][1] for key in members} - {None}) < 2:
+            continue
+        # the fullest spelling names the folder
+        spelled = max(members.values(), key=lambda words: (sum(len(w[0]) for w in words), -sum(w[1] for w in words)))
+        title = " ".join(w[2] for w in spelled).strip(" .,;:!-—–")
+        if len(title) < 10:
+            continue
+        taken.update(members)
+        title = names.sanitize_length(names.sanitize(title[:1].upper() + title[1:]))
+        result.append((title, [parsed[key][0] for key in members]))
+    return result
+
+
+def _words_of(item, surnames):
+    """(number, every word of the name without the author, the date and the day)."""
+    number, pieces = _parts(item, surnames)
+    words, seen = [], set()
+    for piece in pieces:  # a part and the beginnings of it share their words
+        if id(piece[0]) not in seen:
+            seen.update(map(id, piece))
+            words += piece
+    return number, words
+
+
+def _alike_word(a, b) -> bool:
+    """One word: equal, shortened, or with one letter slipped."""
+    if _same(a, b) or min(len(a[0]), len(b[0])) >= 4 and (a[0].startswith(b[0]) or b[0].startswith(a[0])):
+        return True
+    short, long = sorted((a[0], b[0]), key=len)
+    if len(short) < 5 or len(long) - len(short) > 1:
+        return False
+    at = next((i for i, (x, y) in enumerate(zip(short, long)) if x != y), len(short))
+    return short[at + (len(short) == len(long)):] == long[at + 1:]
+
+
+def _best(variants) -> str:
+    """The spelling to keep: a whole known word before a shortened one, the longer one before the shorter."""
+    from .translit import _zipf
+    word = max(variants, key=lambda w: (bool(_zipf(w[0])), not w[1], len(w[0])))
+    return word[2].rstrip(".,:;!?") if not word[1] or _zipf(word[0]) else word[2]
+
+
+def _surnames(folder: Path, items):
+    surnames = {names.surname_of(i.author) for i in items if i.author}
+    return sorted(surnames | {name for name in {folder.name, *(i.path.parent.name for i in items)}
+                              if names.WORD.match(name)})
+
+
+def unify(folder: Path, items):
+    """The days of one course get one and the same name: "Автор. Название. День 2"."""
+    places = {}
+    for item in items:
+        if not item.gone and item.kind == "video" and "typed" not in item.cache:
+            places.setdefault(item.below, []).append(item)
+    for below, here in places.items():
+        surnames = _surnames(Path(folder), here)
+        table = {name.lower(): name for name in surnames}
+        words = {id(i): _words_of(i, table) for i in here}
+        starts = {id(i): {w[0][:3] for w in words[id(i)][1]} for i in here}
+        clusters = []  # numbered files whose whole names say the same, but for slips and shortened words
+        alike, starting = {}, {}  # a big folder: compare only names of one length that begin alike
+        for item in here:
+            own = words[id(item)][1]
+            if own:
+                starting.setdefault(own[0][0][:3], []).append(item)
+        for item in here:
+            number, own = words[id(item)]
+            if number is None or len(own) < 2:
+                continue
+            bucket = alike.setdefault((len(own), own[0][0][:3]), [])
+            for cluster in bucket:
+                first = words[id(cluster[0])][1]
+                if len(first) == len(own) and all(map(_alike_word, own, first)):
+                    cluster.append(item)
+                    break
+            else:
+                clusters.append([item])
+                bucket.append(clusters[-1])
+        for cluster in clusters:
+            if len({words[id(i)][0] for i in cluster}) < 2:
+                continue
+            spelled = " ".join(_best(column) for column in zip(*(words[id(i)][1] for i in cluster)))
+            spelled = (spelled[:1].upper() + spelled[1:]).rstrip(" .")
+            authors = {i.author for i in cluster if i.author} or \
+                {s for s in surnames for i in cluster if s.lower() in i.name.lower()}
+            author = authors.pop() if len(authors) == 1 else ""
+            for item in cluster:
+                name = names.build_name(item.kind, author, f"{spelled}. День {words[id(item)][0]}", item.path.suffix)
+                if name != item.proposed:
+                    item.proposed, item.guess, item.unclear = name, True, False
+                    item.author = author or item.author
+                    if "short" not in item.cache:
+                        item.note = tr("одно название для серии, проверьте")
+            first = words[id(cluster[0])][1]
+            if len(first) < 4:
+                continue
+            begins = starts[id(cluster[0])]
+            for item in starting.get(first[0][0][:3], ()):  # one word more or less: the same course?
+                other = words[id(item)][1]
+                # a cheap look first: almost every other name shares too few beginnings of words
+                if abs(len(other) - len(first)) > 1 or len(begins - starts[id(item)]) > 1 or item in cluster:
+                    continue
+                if sum(any(_alike_word(a, b) for b in other) for a in first) >= len(first) - 1:
+                    item.note, item.guess = tr("похоже на серию «{title}», проверьте", title=spelled), True
+
+
+def _at_home(folder_name: str, author: str) -> bool:
+    """The chosen folder is this author's own folder: nothing of theirs is sorted into one more inside it."""
+    return names.norm(names.surname_of(author)) in names.norm(folder_name).split() \
+        and not names.conflicting(author, folder_name)
 
 
 def _course_head(name: str) -> str:
@@ -85,7 +301,7 @@ def plan(folder: Path, items, patterns, keep_in_root=(), known=None):
         return planned[names.norm(name)], True
 
     for key, group in sorted(courses.items()):
-        if len(group) < 2 or any(stays(d, head) for d, head in group):
+        if len(group) < 2 or any(stays(d, head) or _at_home(folder.name, head) for d, head in group):
             continue
         if any(names.conflicting(a, b) for _, a in group for _, b in group):
             continue
@@ -94,11 +310,48 @@ def plan(folder: Path, items, patterns, keep_in_root=(), known=None):
             moves += [Move(folder / d, name, None, new) for d, _ in group]
 
     for item in wanted:
-        if stays(item.name, item.proposed, item.author):
+        if item.below or _at_home(folder.name, item.author) or stays(item.name, item.proposed, item.author):
             continue
         name, new = target(item.author)
         if name and not excluded(name, patterns) and not stays(name):
             moves.append(Move(item.path, name, item, new))
+    return moves + _series_moves(folder, items, patterns, keep_in_root, target)
+
+
+def _series_moves(folder: Path, items, patterns, keep_in_root, target):
+    """Files of one course go into one folder: at the top a new one, inside a folder a folder within it."""
+    # a name that is kept at the top does not forbid tidying inside that author's own folder
+    kept = [names.norm(p) for p in keep_in_root if names.norm(p) and names.norm(p) not in names.norm(folder.name)]
+
+    def stays(*texts):
+        return any(p in names.norm(t) for p in kept for t in texts if t)
+
+    places, moves = {}, []
+    for item in items:
+        if not item.gone and item.kind != "other":
+            places.setdefault(item.below, []).append(item)
+    for below, here in sorted(places.items()):
+        base = folder / below
+        surnames = {names.surname_of(i.author) for i in here if i.author}
+        surnames |= {name for name in (folder.name, base.name) if names.WORD.match(name)}
+        for title, members in series(here, sorted(surnames)):
+            authors = {i.author for i in members if i.author}
+            if not below:  # another author's files are already on the way to that author's folder
+                members = [i for i in members if not i.author or _at_home(folder.name, i.author)]
+                authors = {a for a in authors if not _at_home(folder.name, a)}
+            members = [i for i in members if not stays(i.name, i.proposed)]
+            if excluded(title, patterns) or stays(title):
+                continue
+            if not below and len(authors) == 1 and members:
+                name, new = target(authors.pop())
+            elif len(members) < 2:
+                continue
+            else:
+                if names.norm(base.name).startswith(names.norm(title)):
+                    continue  # they already lie in the folder of this course
+                there = [d for d in os.listdir(base) if names.norm(d) == names.norm(title) and (base / d).is_dir()]
+                name, new = os.path.join(below, (there or [title])[0]), not there
+            moves += [Move(i.path, name, i, new, True) for i in members]
     return moves
 
 

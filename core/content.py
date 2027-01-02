@@ -4,25 +4,47 @@ this computer. What it finds is a suggestion: the person decides."""
 import json
 import os
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
-from . import cancel, meta, models, names
+from . import cancel, expand, meta, models, names
 from .i18n import tr
 from .paths import data_dir
 
 WEBINAR = re.compile(r"(?i)webinar|вебинар|vebinar|zoom|recording|запись|meeting|gmt\d")
 PICTURE_SECONDS = (3, 20, 60, 180)
 PICTURE_PLACES = (0.25, 0.5)
+# looked at only when the first pictures give no sure title: a recording can begin with minutes of waiting screen
+LATER_SECONDS = (90, 300, 450, 600, 900, 1500)
+LATER_PLACES = (0.1, 0.15, 0.35, 0.65)
+EARLY_SPEECH = (180, 480)       # the topic is usually announced in the first minutes
 LISTEN = 60             # seconds of speech at the start, and at the end if needed
 VOWEL = re.compile(r"(?i)[аеёиоуыэюяaeiouy]")
 SMALLEST_TITLE = 0.035  # of the picture's height: smaller text is not a title
 SMALL_TITLE = 0.018     # a second look, when nothing that large is there
 TITLE_LIMIT = 80
 MORE_PLACES = (0.2, 0.45, 0.7)  # more places to listen to, when no title was said
-READ_RULES = "2"        # files read by older rules are read again
+READ_RULES = "3"        # files read by older rules are read again
 # what every webinar says, whatever it is about
 CHATTER = ("добрый вечер утро здравствуйте привет слышно видно напишите пишите чатик ребята друзья будем смотрите "
-           "понимаете вопросы вебинар значит спасибо сейчас сегодня пожалуйста минуту запись эфир").split()
+           "понимаете вопросы вебинар значит спасибо сейчас сегодня пожалуйста минуту запись эфир "
+           "трансляция начнется бонус подарок ссылка скидка оплата участие тариф").split()
+
+# a waiting screen, an advert or a housekeeping slide is never the title of a recording
+NOT_A_TITLE = re.compile(
+    r"(?i)(?:трансляц\w+|вебинар|эфир|занятие|встреча) (?:уже |совсем )?(?:скоро|вот[- ]вот)|скоро начн|"
+    r"(?:трансляция|вебинар|эфир|занятие|встреча) (?:скоро )?начн[её]тся|мы (?:скоро )?начн[её]м|до начала|"
+    r"ожидайте|подождите|тех\w* перерыв|starting soon|will begin|be right back|"
+    r"вы (?:\w+ )?(?:узнаете|пойм[её]те|получите|научитесь|сможете)|узнаете и пойм|\bузнайте|\bполучите\b|"
+    r"записывайтесь|регистрир|по ссылке|\bжмите|переходите|подписывайтесь|успейте|только сегодня|\bскидк|"
+    r"\bтариф|стоимост|\bоплат|\bруб(?:\.|л)|₽|\bбонус|\bподар(?:ок|ки) (?:для|всем|участник)|"
+    r"спасибо за|как меня (?:слышно|видно)|слышно и видно|проверка звука|напишите (?:в чат|плюс)|поставьте плюс")
+HEADING = re.compile(  # a slide that only names a part of the talk
+    r"(?i)^(?:перерыв|содержание|отзывы|обо мне|о спикере|домашнее задание|вопросы и ответы|ваши вопросы|"
+    r"для кого\b.*|программа (?:вебинара|курса)|план (?:вебинара|занятия)|что вас жд[её]т|наши контакты)[\s:?!.]*$")
+# a text ending with one of these was cut in the middle of the sentence
+CUT = set("чтобы что который которая которое которые которых которому которым если когда где куда потому чем я мы "
+          "вы ваш ваша ваше ваши мой моя мое моё мои наш наша перед через между про".split())
+PARAGRAPH = 110         # a text on the screen longer than this is not a title
 
 NOISE = re.compile(r"(?i)https?:|www\.|@|\.(?:com|ru|us|org)\b|\bzoom\b|участник|чат\b|демонстрац|"
                    r"идет запись|идёт запись|recording|participants|you are|share screen|включить|выключить")
@@ -100,12 +122,59 @@ def tidy(title: str) -> str:
     return title[:1].upper() + title[1:]
 
 
-def from_screen(lines, known: dict, smallest=SMALLEST_TITLE):
+def unjunk(text: str) -> str:
+    """The text without the signs and stray letters that recognition makes out of pictures."""
+    text = re.sub(r"(?<!\d)(?<!\d )%|№(?!\s*\d)", " ", text)
+    text = re.sub(r"[^\w\s.,:;!?…'\"«»“”()\-—–+%№/&]|_", " ", text)
+    words = text.split()
+
+    def stray(word):
+        core = word.strip(".,:;!?…'\"«»“”()-—–+/&")
+        return not core or len(core) == 1 and core.isalpha() and core.islower() and core not in "вискоуая"
+
+    while words and stray(words[0]):
+        words.pop(0)
+    while words and stray(words[-1]):
+        words.pop()
+    return " ".join(words)
+
+
+def title_from(text: str, video=True, spoken=False) -> str:
+    """The text as a title; '' when it is none: a waiting screen, an advert, a sentence cut in the middle."""
+    text = unjunk(text)
+    if not text or video and (NOT_A_TITLE.search(text) or HEADING.match(text)) or text.endswith(","):
+        return ""
+    if not spoken and len(text) > PARAGRAPH:
+        return ""
+
+    def last(words):
+        return words[-1].strip(".,:;!?…'\"«»“”()-—–").lower() if words else ""
+
+    if last(text.split()) in CUT:
+        return ""
+    words = tidy(names.trim_dangling(text)).split()
+    while last(words) in CUT | names.DANGLING:  # shortened to fit: end on a whole thought
+        words.pop()
+    title = " ".join(words).rstrip(" ,;:-—–")
+    return title if any(len(w) >= 3 and VOWEL.search(w) for w in words) else ""
+
+
+def from_screen(lines, known: dict, smallest=SMALLEST_TITLE, video=True):
     """(title, author) from the text on the pictures: the largest words are the title."""
+    return _screen(lines, known, smallest, video)[:2]
+
+
+def _screen(lines, known: dict, smallest, video):
+    """(title, author, sure): sure when the speaker stands on the same picture as the title."""
     lines = [l for l in lines if l.confidence >= 55]
     author = names.find_known(" . ".join(l.text for l in lines), known)
     if not author:
         author = next((found for l in lines for found in [person_in(l.text)] if found), "")
+    speakers = {}  # picture -> the person named on it
+    for line in lines:
+        person = names.find_known(line.text, known) or person_in(line.text)
+        if person:
+            speakers.setdefault(line.picture, person)
     blocks = []
     for picture in sorted({l.picture for l in lines}):
         usable = [l for l in lines if l.picture == picture and _is_text(l.text) and not person_in(l.text)]
@@ -120,19 +189,23 @@ def from_screen(lines, known: dict, smallest=SMALLEST_TITLE):
             if line is not largest and line.height >= 0.7 * largest.height and close:
                 block.append(line)
         block.sort(key=lambda l: l.top)
-        while block[-1].text.split()[-1].lower() in names.DANGLING:  # the sentence goes on below
+        while block[-1].text.split()[-1].lower() in names.DANGLING | CUT or block[-1].text.endswith(","):
             below = [l for l in usable if l not in block and 0 < l.top - block[-1].top < 3 * largest.height]
             if not below:
                 break
             block.append(min(below, key=lambda l: l.top))
-        title = tidy(names.trim_dangling(" ".join(l.text for l in block)))
+        title = title_from(" ".join(l.text for l in block), video)
         if len(title.split()) >= 2 or len(title) >= 10:
-            blocks.append((title, largest.height))
+            blocks.append((title, largest.height, picture))
     if not blocks:
-        return "", author
-    seen = [names.norm(t) for t, _ in blocks]
-    title = max(blocks, key=lambda b: b[1] * (1 + 0.5 * (seen.count(names.norm(b[0])) - 1)))[0]
-    return title, author
+        return "", author, False
+    seen = [names.norm(b[0]) for b in blocks]
+
+    def weight(block):
+        return block[1] * (1 + 0.5 * (seen.count(names.norm(block[0])) - 1)) * (1.5 if block[2] in speakers else 1)
+
+    title, _, picture = max(blocks, key=weight)
+    return title, speakers.get(picture, author), picture in speakers
 
 
 def from_speech(text: str, known: dict):
@@ -145,9 +218,10 @@ def from_speech(text: str, known: dict):
                 author = f"{first} {last}" if last and names.norm(last) not in names.NOT_NAMES else ""
                 break
     for pattern in TOPICS:
-        match = pattern.search(text)
-        if match:
-            return tidy(match.group(1)), author
+        for match in pattern.finditer(text):
+            title = title_from(match.group(1), spoken=True)
+            if title:
+                return title, author
     return "", author
 
 
@@ -170,17 +244,25 @@ def frequent_words(text: str) -> str:
 def read(path, duration: float, reader, known: dict) -> Found:
     """The pictures first; speech when they give no title, or no author. A scanned PDF has only pictures."""
     pdf = os.path.splitext(str(path))[1].lower() in names.PDF_EXT
-    lines = reader.pages(path) if pdf else reader.screen(path, duration)
-    title, author = from_screen(lines, known)
-    if not title:
-        title, second = from_screen(lines, known, SMALL_TITLE)
-        author = author or second
+    lines = list(reader.pages(path) if pdf else reader.screen(path, duration))
+
+    def seen_on_pictures():
+        title, author, sure = _screen(lines, known, SMALLEST_TITLE, not pdf)
+        if not title:
+            title, second, sure = _screen(lines, known, SMALL_TITLE, not pdf)
+            author = author or second
+        return title, author, sure
+
+    title, author, sure = seen_on_pictures()
+    if not pdf and not sure:
+        lines += [replace(l, picture=l.picture + 1000) for l in reader.screen(path, duration, more=True)]
+        title, author, sure = seen_on_pictures()
     heard = []
     shown = " · ".join(dict.fromkeys(l.text for l in lines if l.confidence >= 55 and _is_text(l.text)))
     if shown:
         heard.append(tr("На экране: {text}", text=shown[:200]))
     source = ("page" if pdf else "screen") if title else ""
-    if not pdf and (not title or not author):
+    if not pdf and (not sure or not author):
         said = []  # everything that was listened to
 
         def listen(start: float):
@@ -194,14 +276,17 @@ def read(path, duration: float, reader, known: dict) -> Found:
         for start in [0.0] + ([duration - LISTEN] if duration > 2 * LISTEN else []):
             spoken, speaker = listen(start)
             author = author or speaker
-            if not title and spoken:
+            # what the speaker announces says more than a slide that does not name anybody
+            if spoken and (not title or not sure and start == 0):
                 title, source = spoken, "speech"
             if title:
                 break  # the end of the recording is only listened to when there is still no title
         if not title:  # nobody announced the topic: listen in more places, then take what is talked about
-            for place in MORE_PLACES:
-                if LISTEN < duration * place < duration - 2 * LISTEN:
-                    spoken, speaker = listen(duration * place)
+            done = [0.0]
+            for start in EARLY_SPEECH + tuple(duration * place for place in MORE_PLACES):
+                if LISTEN < start < duration - 2 * LISTEN and all(abs(start - other) >= LISTEN for other in done):
+                    done.append(start)
+                    spoken, speaker = listen(start)
                     author = author or speaker
                     if spoken:
                         title, source = spoken, "speech"
@@ -231,10 +316,15 @@ def proposal(item, found: Found, taken) -> str:
 
 def apply(item, found: Found, taken):
     item.heard, item.seen = found.heard, True
+    if "short" in item.cache and expand.after_reading(item, found):
+        item.author = names.parse_final(item.proposed, item.kind, {})
+        return
     if not found.title:
         item.note, item.guess = tr("в файле название не найдено"), True
         return
     item.proposed = proposal(item, found, taken)
+    if "short" in item.cache:
+        expand.keep_day(item)
     item.author = names.parse_final(item.proposed, item.kind, {})
     item.guess, item.unclear = True, False
     item.note = {"screen": tr("из видео (текст на экране), проверьте"), "speech": tr("из видео (речь), проверьте"),
@@ -294,8 +384,8 @@ class Reader:
         """The text seen on the first pages of a PDF."""
         return self._recognise(page_pictures(path))
 
-    def screen(self, path, duration: float):
-        return self._recognise(pictures(path, duration))
+    def screen(self, path, duration: float, more=False):
+        return self._recognise(pictures(path, duration, more))
 
     def _recognise(self, shown):
         import tesserocr
@@ -351,15 +441,24 @@ def page_pictures(path, count=2):
         document.close()
 
 
-def pictures(path, duration: float):
+def moments_of(duration: float, more=False):
+    """When to look: the first pictures, or (more) the further ones that were not looked at yet."""
+    first = {round(t, 1) for t in PICTURE_SECONDS if t < duration} | {round(duration * p, 1) for p in PICTURE_PLACES}
+    if not more:
+        return sorted(first) or [0.0]
+    later = {round(t, 1) for t in LATER_SECONDS if t < duration} | {round(duration * p, 1) for p in LATER_PLACES}
+    return sorted(later - first)
+
+
+def pictures(path, duration: float, more=False):
     """A few grey pictures from the video: (bytes, width, height, bytes per line)."""
-    moments = [t for t in PICTURE_SECONDS if t < duration] + [duration * place for place in PICTURE_PLACES]
+    moments = moments_of(duration, more)
     with meta.open_media(path) as container:
         if not container.streams.video:
             return
         stream = container.streams.video[0]
         start = float(stream.start_time * stream.time_base) if stream.start_time else 0.0
-        for moment in sorted(set(round(m, 1) for m in moments)) or [0.0]:
+        for moment in moments:
             cancel.check()
             try:
                 container.seek(int((start + moment) / stream.time_base), stream=stream)
