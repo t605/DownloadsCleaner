@@ -232,26 +232,26 @@ TABLE = {
     "та же запись; файлы в папках программа не удаляет": (
         "same recording; the program does not delete files inside folders",
         "אותה הקלטה; התוכנה לא מוחקת קבצים בתוך תיקיות"),
-    "та же запись, что и файл из папки (сверены звук и кадры)": (
-        "same recording as the file in the folder (sound and pictures compared)",
-        "אותה הקלטה כמו הקובץ שבתיקייה (הקול והתמונות הושוו)"),
+    "та же запись, что и файл из папки (сверены только 8 отрывков)": (
+        "same recording as the file in the folder (only 8 samples compared)",
+        "אותה הקלטה כמו הקובץ שבתיקייה (הושוו רק 8 קטעים)"),
     "Сверяю записи: {name}": ("Comparing recordings: {name}", "משווה הקלטות: {name}"),
     "разные записи: звук или кадры не совпадают": ("different recordings: the sound or the pictures differ",
                                                    "הקלטות שונות: הקול או התמונות שונים"),
     "не удалось проверить, одна ли это запись": ("could not tell whether this is one recording",
                                                  "לא ניתן לקבוע אם זו אותה הקלטה"),
-    "та же запись (сверены звук и кадры): у удаляемой качество выше, {remove}p против {keep}p": (
-        "same recording (sound and pictures compared): the deleted one is better, {remove}p against {keep}p",
-        "אותה הקלטה (הקול והתמונות הושוו): זו שנמחקת טובה יותר, {remove}p מול {keep}p"),
-    "та же запись (сверены звук и кадры): остаётся меньший файл с лучшим качеством": (
-        "same recording (sound and pictures compared): the smaller, better file stays",
-        "אותה הקלטה (הקול והתמונות הושוו): נשאר הקובץ הקטן והטוב יותר"),
-    "та же запись (сверены звук и кадры): удаляется больший файл того же разрешения": (
-        "same recording (sound and pictures compared): the bigger file of the same resolution goes",
-        "אותה הקלטה (הקול והתמונות הושוו): נמחק הקובץ הגדול באותה רזולוציה"),
-    "та же запись (сверены звук и кадры), качество одинаковое": (
-        "same recording (sound and pictures compared), equal quality",
-        "אותה הקלטה (הקול והתמונות הושוו), איכות זהה"),
+    "та же запись (сверены только 8 отрывков): у удаляемой качество выше, {remove}p против {keep}p": (
+        "same recording (only 8 samples compared): the deleted one is better, {remove}p against {keep}p",
+        "אותה הקלטה (הושוו רק 8 קטעים): זו שנמחקת טובה יותר, {remove}p מול {keep}p"),
+    "та же запись (сверены только 8 отрывков): остаётся меньший файл с лучшим качеством": (
+        "same recording (only 8 samples compared): the smaller, better file stays",
+        "אותה הקלטה (הושוו רק 8 קטעים): נשאר הקובץ הקטן והטוב יותר"),
+    "та же запись (сверены только 8 отрывков): удаляется больший файл того же разрешения": (
+        "same recording (only 8 samples compared): the bigger file of the same resolution goes",
+        "אותה הקלטה (הושוו רק 8 קטעים): נמחק הקובץ הגדול באותה רזולוציה"),
+    "та же запись (сверены только 8 отрывков), качество одинаковое": (
+        "same recording (only 8 samples compared), equal quality",
+        "אותה הקלטה (הושוו רק 8 קטעים), איכות זהה"),
     "лишние значки из названия убраны": ("stray codes removed from the name", "סימנים מיותרים הוסרו מהשם"),
     "На этом диске нет Корзины: Windows спросит, удалить ли навсегда. Чтобы сохранить файл, отвечайте «Нет».": (
         "This drive has no Recycle Bin: Windows will ask whether to delete for good. To keep a file, answer No.",

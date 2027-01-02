@@ -36,6 +36,8 @@ def _cut(plain: str) -> bool:
         return False
     if len(plain) >= 7 and (_zipf(plain + "ов") or _zipf(plain + "ами")):  # "видеоурок": a whole noun
         return False
+    if _zipf(plain) and re.search(r"(ем|ом|ам|ах|ях|оз|ист|изм)$", plain):    # a known word with its ending on
+        return False
     return _begins(plain) and (not _zipf(plain) or plain[-1] not in "аеиоуыэюя")
 
 

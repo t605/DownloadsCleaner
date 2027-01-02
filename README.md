@@ -280,6 +280,7 @@ stays empty and the note says so.
   the rest: the window says which part was not done.
 - Every run has its own log of everything the program did; the **Log** button opens it.
 - A meaningful name is tidied and written out, never replaced by a title read from the video.
+- A "same recording" found by comparing says that only eight short samples were compared, not the whole file.
 - Exactly one dot before the extension; the day follows the title as `День N`.
 - The author's own folder, initials and course folders are understood; a series gets one title.
 - Letters saved as two signs (`й`) are no longer "corrected".

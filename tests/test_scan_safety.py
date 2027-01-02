@@ -146,6 +146,11 @@ class NamesAsPeopleWriteThem(Temporary):
         self.assertEqual(found["Кулинарные секреты/Кулин. секр. д.3..mp4"], "Кулинарные секреты. День 3.mp4")
         self.assertEqual(found["отложенное/Кулинар. секр. д.2.mp4"], "Кулинарные секреты. День 2.mp4")
 
+    def test_a_rare_whole_word_is_not_taken_for_a_shortened_one(self):
+        name = "Чеклист при проблемах с мочеиспусканием.mp4"
+        item = named(self.root, name)[name]
+        self.assertEqual((item.proposed, item.needs_reading), (name, False))
+
     def test_a_part_stays_a_part(self):
         found = self.proposed("Первые грядки на даче (Часть №1).mp4",
                               "Первые грядки на даче (Часть №2).mp4")

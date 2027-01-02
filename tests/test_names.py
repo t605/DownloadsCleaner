@@ -337,7 +337,7 @@ class SameRecording(Temporary):
         removals, unclear = self.find()
         self.assertEqual([(r.remove.name, r.keep.name) for r in removals],
                          [("Объявление о занятии по осанке.mp4", "Осанка д.2.mp4")])
-        self.assertIn("сверены звук и кадры", removals[0].reason)
+        self.assertIn("сверены только 8 отрывков", removals[0].reason)
         self.assertEqual(unclear, [])
 
     def test_two_talks_of_one_length_both_stay(self):

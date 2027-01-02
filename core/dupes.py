@@ -254,14 +254,14 @@ def _recordings(videos, removed, removals, unclear, progress, known):
                 reason = tr("то же видео: остаётся {keep}p, удаляется {remove}p",
                             keep=vstays["height"], remove=vgoes["height"])
             elif bigger > smaller:
-                reason = tr("та же запись (сверены звук и кадры): у удаляемой качество выше, {remove}p против {keep}p",
+                reason = tr("та же запись (сверены только 8 отрывков): у удаляемой качество выше, {remove}p против {keep}p",
                             keep=vstays["height"], remove=vgoes["height"])
             elif bigger < smaller:
-                reason = tr("та же запись (сверены звук и кадры): остаётся меньший файл с лучшим качеством")
+                reason = tr("та же запись (сверены только 8 отрывков): остаётся меньший файл с лучшим качеством")
             elif goes.size > stays.size * 1.03:
-                reason = tr("та же запись (сверены звук и кадры): удаляется больший файл того же разрешения")
+                reason = tr("та же запись (сверены только 8 отрывков): удаляется больший файл того же разрешения")
             else:
-                reason = tr("та же запись (сверены звук и кадры), качество одинаковое")
+                reason = tr("та же запись (сверены только 8 отрывков), качество одинаковое")
             removals.append(Removal(goes, stays, reason))
             removed.add(id(goes))
             kept.add(id(stays))
@@ -281,5 +281,5 @@ def _with_folders(a, b, found, similar, removed, removals, unclear):
     if problem:
         unclear.append((goes, stays, problem))
         return
-    removals.append(Removal(goes, stays, tr("та же запись, что и файл из папки (сверены звук и кадры)")))
+    removals.append(Removal(goes, stays, tr("та же запись, что и файл из папки (сверены только 8 отрывков)")))
     removed.add(id(goes))
