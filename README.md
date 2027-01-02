@@ -66,7 +66,7 @@ sudo apt install ./DownloadsCleaner-Setup.deb   # install, then open it from the
 bash run.sh                                     # or run without installing
 ```
 
-The package is built and self-checked on Ubuntu by the automatic tests. Version 1.5.0 has not been tried by
+The package is built and self-checked on Ubuntu by the automatic tests. Version 1.6.0 has not been tried by
 hand on a Linux computer yet.
 
 ## How to use
@@ -244,12 +244,16 @@ stays empty and the note says so.
 
 ## What is new
 
+**1.6.0**
+
+- Files in the folders inside the chosen one are renamed too, where they lie.
+- Tick any video or PDF and the **Read names from the files** button reads it, also again. The button is no
+  longer greyed out.
+- Names that a browser gives by itself, such as `videoplayback`, are read without asking.
+
 **1.5.0**
 
 - A proper name is offered for every file, also for a copy.
-- Files in the folders inside the chosen one are renamed too, where they lie.
-- Tick any video or PDF and the **Read names from the files** button reads it, also again. Names that a
-  browser gives by itself, such as `videoplayback`, are read without asking.
 - PDF files named by a hash or one word take the heading of their first page; scanned pages are read too.
 - More videos are read, and when no topic is announced, the words said most often are offered.
 - Fixed: a person's site in a name, a title cut off after a short word, noise read as a speaker's name.

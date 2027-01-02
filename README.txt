@@ -1,4 +1,4 @@
-﻿Downloads Cleaner (DownloadsCleaner), Version 1.5.0
+﻿Downloads Cleaner (DownloadsCleaner), Version 1.6.0
 Built with Claude Code.
 
 CONTENTS
@@ -32,7 +32,7 @@ Linux Mint: unpack DownloadsCleaner-<version>-Linux.tar.gz, open a terminal in t
   sudo apt install ./DownloadsCleaner-Setup.deb     (install, then open it from the menu)
   bash run.sh                                       (or run without installing)
 Linux Mint 21 or newer (Python 3.10 or newer).
-The Linux build of version 1.5.0 has not been tried by hand on a Linux computer yet.
+The Linux build of version 1.6.0 has not been tried by hand on a Linux computer yet.
 
 4. HOW TO USE
   1. Check the "Folder" field (on Windows it starts at D:\Downloads). "Choose folder..." picks another one.
