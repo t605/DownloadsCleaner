@@ -167,6 +167,26 @@ def video_info(path: Path) -> dict:
     return info
 
 
+def broken(item) -> str:
+    """Why this file is of no use as it is: it is empty or does not open. "" when it looks all right."""
+    if not item.size:
+        return tr("файл пустой")
+    if item.kind == "video":
+        info = item.cache.get("video") or video_info(item.path)
+        if not info["duration"] or not (info["width"] or info["audio"]):
+            return tr("видео не открывается")
+    elif item.kind == "pdf":
+        try:
+            from pypdf import PdfReader
+            with open(item.path, "rb") as stream:
+                reader = PdfReader(stream)
+                if not reader.is_encrypted:
+                    len(reader.pages)
+        except Exception:
+            return tr("PDF не открывается")
+    return ""
+
+
 def stream_hash(path: Path) -> str:
     """md5 of the video and sound packets only, so that other labels in the file do not matter.
     '' when it cannot be told: no video, or a stream without any data."""

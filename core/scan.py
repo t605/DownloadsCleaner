@@ -34,6 +34,7 @@ class Item:
     needs_reading: bool = False     # the name does not say what is inside: the file itself is read
     heard: str = ""                 # what was read from the file itself
     seen: bool = False              # the file itself has been read
+    broken: str = ""                # why it cannot be used: empty, or it does not open
     gone: bool = False              # deleted or moved away
     moved: bool = False             # gone from the top level, but still on the disk at .path
     below: str = ""                 # the folder inside the chosen one where it lies; "" at the top

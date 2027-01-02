@@ -337,7 +337,8 @@ class SameRecording(Temporary):
         removals, unclear = self.find()
         self.assertEqual([(r.remove.name, r.keep.name) for r in removals],
                          [("Объявление о занятии по осанке.mp4", "Осанка д.2.mp4")])
-        self.assertIn("сверены только 8 отрывков", removals[0].reason)
+        self.assertEqual(removals[0].how, i18n.tr("весь звук и кадр каждую минуту"))
+        self.assertEqual(removals[0].places, ())
         self.assertEqual(unclear, [])
 
     def test_two_talks_of_one_length_both_stay(self):
@@ -422,11 +423,14 @@ class Series(Temporary):
         items = self.items(("Секр. крепкого сна и отдыха д.1.mp4", "Секреты крепкого сна и отдыха д.2.mp4"))
         self.assertEqual([title for title, _ in folders.series(items)], ["Секреты крепкого сна и отдыха"])
 
-    def test_identical_files_in_folders_are_shown_and_never_offered_for_deletion(self):
-        inside = self.items(("а.mp4",), below="один") + self.items(("а.mp4",), below="два")
+    def test_identical_files_in_folders_are_listed_and_one_always_stays(self):
+        inside = self.items(("а.mp4",), below="один") + self.items(("а.mp4",), below="два") \
+            + self.items(("а.mp4",), below="три")
         removals, unclear = dupes.find([], filed=inside)
-        self.assertEqual(removals, [])
-        self.assertEqual([why for _, _, why in unclear], [i18n.tr("одинаковые файлы в папках")])
+        self.assertEqual(len(removals), 2)
+        self.assertEqual(len({id(r.keep) for r in removals}), 1)
+        self.assertNotIn(id(removals[0].keep), {id(r.remove) for r in removals})
+        self.assertEqual(unclear, [])
 
     def test_part_and_lesson_numbers_count_too(self):
         items = self.items(("Гибкая шея и плечи, часть 1.pdf", "Гибкая шея и плечи. 2 часть.pdf"))
@@ -497,12 +501,12 @@ class KeptBetweenRuns(Temporary):
         samples.video(self.root / "Осанка долгая запись.mp4", seconds=20, width=640, height=480, voice=1)
         samples.video(self.root / "Осанка д.2.mp4", seconds=20, voice=1)
         first = dupes.find(scan.scan(self.root, [], {})[0])[0]
-        with mock.patch("core.alike.verdict", side_effect=AssertionError("compared again")):
+        with mock.patch("core.compare.compare", side_effect=AssertionError("compared again")):
             again = dupes.find(scan.scan(self.root, [], {})[0])[0]
         self.assertEqual([r.remove.name for r in again], [r.remove.name for r in first])
         self.assertTrue(facts.Facts().data)
 
-    def test_recordings_in_folders_are_compared_and_never_deleted(self):
+    def test_recordings_in_folders_are_compared_and_offered_with_the_better_one_kept(self):
         found = []
         for folder, size in (("один", 160), ("два", 640)):
             (self.root / folder).mkdir()
@@ -511,9 +515,8 @@ class KeptBetweenRuns(Temporary):
             stat = path.stat()
             found.append(scan.Item(path, stat.st_size, stat.st_mtime, 0.0, "video", below=folder))
         removals, unclear = dupes.find([], filed=found)
-        self.assertEqual(removals, [])
-        self.assertEqual([why for _, _, why in unclear],
-                         [i18n.tr("та же запись; файлы в папках программа не удаляет")])
+        self.assertEqual([(r.remove.name, r.keep.name) for r in removals], [("Запись 640.mp4", "Запись 160.mp4")])
+        self.assertEqual(unclear, [])
 
 
 if __name__ == "__main__":

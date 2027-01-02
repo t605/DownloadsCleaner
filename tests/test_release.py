@@ -127,10 +127,10 @@ class A04WebinarNames(Windowed):
 
 
 class A05Duplicates(Windowed):
-    def pair(self, left, right, seconds=9, **kwargs):
-        """One 'video' in two qualities under the two names."""
-        samples.video(self.downloads / left, seconds=seconds, shade=120, **kwargs)
-        samples.video(self.downloads / right, seconds=seconds, width=640, height=480, shade=120)
+    def pair(self, left, right, seconds=9, voices=(4, 4), **kwargs):
+        """One 'video' in two qualities under the two names; two voices make them two talks that look alike."""
+        samples.video(self.downloads / left, seconds=seconds, shade=120, voice=voices[0], **kwargs)
+        samples.video(self.downloads / right, seconds=seconds, width=640, height=480, shade=120, voice=voices[1])
 
     def removed_names(self):
         removals, _ = dupes.find(scan.scan(self.downloads, [], {})[0])
@@ -147,7 +147,7 @@ class A05Duplicates(Windowed):
                                          ("История Часть I", "История Часть II"),
                                          ("Лекция А", "Лекция Б"), ("Зарядка (2)", "Зарядка"))):
             self.pair(f"{a} 360p.mp4" if "(" not in a else f"{a}.mp4",
-                      f"{b} 720p.mp4" if "(" not in a else f"{b}.mp4", seconds=10 + number)
+                      f"{b} 720p.mp4" if "(" not in a else f"{b}.mp4", seconds=10 + number, voices=(10 + 2 * number, 11 + 2 * number))
         names_found = self.removed_names()
         self.assertFalse([n for n in names_found if re.search("Гимнастика|История|Лекция|Зарядка", n)], names_found)
 
@@ -156,7 +156,7 @@ class A05Duplicates(Windowed):
                  ("Йога (2) [360p]", "Йога (3) [720p]"), ("Растяжка 🦵", "Растяжка 💪"),
                  ("Сборник 240 поз", "Сборник 360 поз"))
         for number, (small, big) in enumerate(pairs):
-            self.pair(f"{small}.mp4", f"{big}.mp4", seconds=10 + number)
+            self.pair(f"{small}.mp4", f"{big}.mp4", seconds=10 + number, voices=(30 + 2 * number, 31 + 2 * number))
         found = self.removed_names()
         self.assertFalse([name for name in found if re.search("Зарядка|Урок|Йога|Растяжка|Сборник", name)], found)
 

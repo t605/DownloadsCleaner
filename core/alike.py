@@ -4,7 +4,7 @@ from . import cancel, log, meta
 
 PLACES = (0.07, 0.19, 0.31, 0.43, 0.55, 0.67, 0.79, 0.91)
 SECONDS = 5             # of sound compared at each place
-SLACK = 1               # seconds one copy may start later than the other
+SLACK = 4               # seconds a part of one copy may be shifted against the other
 RATE = 8000
 STEP = RATE // 10       # loudness is measured ten times a second
 SIZE = (64, 36)
@@ -14,7 +14,7 @@ def _start(stream) -> float:
     return float(stream.start_time * stream.time_base) if stream.start_time else 0.0
 
 
-def picture(path, moment: float):
+def picture(path, moment: float, size=SIZE):
     """The picture shown at this moment, small and grey; None when there is none."""
     import numpy
     try:
@@ -28,14 +28,14 @@ def picture(path, moment: float):
             for number, frame in enumerate(container.decode(stream)):
                 cancel.check()
                 shown = frame
-                if frame.time is None or frame.time >= wanted - 0.001 or number > 900:
+                if frame.time is None or frame.time >= wanted - 0.001 or number > 3000:
                     break
             if shown is None:
                 return None
-            small = shown.reformat(width=SIZE[0], height=SIZE[1], format="gray", interpolation="AREA")
+            small = shown.reformat(width=size[0], height=size[1], format="gray", interpolation="AREA")
             plane = small.planes[0]
-            rows = numpy.frombuffer(bytes(plane), dtype=numpy.uint8).reshape(SIZE[1], plane.line_size)
-            return rows[:, :SIZE[0]].astype("int16")
+            rows = numpy.frombuffer(bytes(plane), dtype=numpy.uint8).reshape(size[1], plane.line_size)
+            return rows[:, :size[0]].astype("int16")
     except Exception:
         log.error(f"picture at {moment} s of {path}")
         return None
@@ -95,47 +95,26 @@ def same_sound(one, other):
     return 0.0 if best is None else max(best, 0.0)
 
 
-def same_picture(one, other) -> str:
-    """"same", "near" or "far"."""
+def same_frame(one, other) -> bool:
+    """The same picture, allowing for another quality."""
     import numpy
     difference = numpy.abs(one - other)
-    average, changed = float(difference.mean()), float((difference > 40).mean())
-    if average < 6 and changed < 0.02:
-        return "same"
-    return "far" if average > 14 or changed > 0.10 else "near"
+    return float(difference.mean()) <= 12 and float((difference > 40).mean()) <= 0.04
 
 
-def verdict(a, b, cache: dict) -> str:
-    """"same", "different" or "unsure" for two video items with known, nearly equal durations."""
+def could_be_one(a, b) -> bool:
+    """A quick look at a few places, so that plainly different recordings are not read from start to end.
+    Only "no" means something here: "yes" is decided by compare.py, which reads everything."""
     length = min(a.cache["video"]["duration"], b.cache["video"]["duration"])
-
-    def taken(item, kind, moment, function):
-        key = (str(item.path), kind, moment)
-        if key not in cache:
-            cache[key] = function()
-        return cache[key]
-
-    sounds, pictures = [], []
+    compared = differ = 0
     for place in PLACES:
         cancel.check()
         moment = round(max(0.0, min(length * place, length - SECONDS)), 2)
-        first = taken(a, "picture", moment, lambda: picture(a.path, moment))
-        second = taken(b, "picture", moment, lambda: picture(b.path, moment))
-        seen_here = None if first is None or second is None else same_picture(first, second)
-        if seen_here:
-            pictures.append(seen_here)
-        sound = same_sound(taken(a, "sound", moment, lambda: loudness(a.path, moment, SECONDS)),
-                           taken(b, "wide", moment, lambda: loudness(b.path, max(0.0, moment - SLACK),
-                                                                      SECONDS + 2 * SLACK)))
+        sound = same_sound(loudness(a.path, moment, SECONDS),
+                           loudness(b.path, max(0.0, moment - SLACK), SECONDS + 2 * SLACK))
         if sound is not None:
-            sounds.append(sound)
-        # two places that clearly differ settle it: the rest of the file is not read
-        if sum(s < 0.5 for s in sounds) >= 2 or (not sounds and pictures.count("far") >= 2):
-            return "different"
-    far = pictures.count("far")
-    if len(sounds) >= 3:
-        if sum(s < 0.9 for s in sounds) <= 1 and min(sounds) >= 0.6 and far <= 1:
-            return "same"
-        return "different" if sorted(sounds)[len(sounds) // 2] < 0.7 else "unsure"
-    # without sound, pictures can only tell files apart: two lessons may look exactly alike
-    return "different" if far >= 2 else "unsure"
+            compared += 1
+            differ += sound < 0.5
+        if differ > len(PLACES) // 2:
+            return False
+    return differ <= compared // 2

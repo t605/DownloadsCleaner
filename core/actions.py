@@ -1,5 +1,6 @@
 """The only place that changes files. Nothing is ever overwritten."""
 import os
+import re
 from pathlib import Path
 
 from .i18n import tr
@@ -55,17 +56,49 @@ def remove(removal, journal, trash=to_recycle_bin, proven=None) -> bool:
     try:
         for check in (item, keep):  # nothing may have changed since the table was shown
             if check.gone and not check.moved or not unchanged(check):
-                journal.write("удаление копии", item.name, "", False, tr("файлы изменились после сканирования"))
+                journal.write("удаление копии", item.shown, "", False, tr("файлы изменились после сканирования"))
                 return False
         if removal.exact and not (same_bytes(removal) if proven is None else proven):
-            journal.write("удаление копии", item.name, "", False, tr("файлы изменились после сканирования"))
+            journal.write("удаление копии", item.shown, "", False, tr("файлы изменились после сканирования"))
             return False
         trash(item.path)
     except OSError as error:
-        journal.write("удаление копии", item.name, "", False, str(error))
+        journal.write("удаление копии", item.shown, "", False, str(error))
         return False
     item.gone = True
-    journal.write("удаление копии", item.name, tr("Корзина"), True, tr("{reason}; остаётся: {name}", reason=removal.reason, name=keep.name))
+    journal.write("удаление копии", item.shown, tr("Корзина"), True, tr("{reason}; остаётся: {name}", reason=removal.reason, name=keep.shown))
+    return True
+
+
+def take_place(removal, root: Path, journal) -> bool:
+    """Once the other copy is gone, the file that stayed gets its name and place, when those are the
+    better ones. Nothing is ever replaced."""
+    keep, target = removal.keep, removal.takes
+    if not target or keep.gone:
+        return False
+    what, shown = "переименование", os.path.relpath(target, root)
+    try:
+        if not unchanged(keep):
+            journal.write(what, keep.shown, shown, False, tr("файлы изменились после сканирования"))
+            return False
+        if taken(keep.path, target):
+            journal.write(what, keep.shown, shown, False, tr("имя уже занято"))
+            return False
+        os.rename(keep.path, target)
+    except OSError as error:
+        journal.write(what, keep.shown, shown, False, str(error))
+        return False
+    journal.write(what, keep.shown, shown, True, tr("имя и место удалённой копии"))
+    goes, old = removal.remove, keep.path
+    if target.stem != old.stem:  # it took the other's name: so it is offered what the other was offered
+        cleaned = re.sub(r" \(\d+\)$", "", Path(goes.proposed).stem) if goes.proposed != goes.name else ""
+        keep.proposed = cleaned + target.suffix if cleaned else target.name
+        keep.author = goes.author or keep.author
+    elif keep.proposed == old.name:
+        keep.proposed = target.name
+    below = os.path.relpath(target.parent, root)
+    keep.path, keep.below = target, "" if below == "." else below
+    removal.takes = None
     return True
 
 

@@ -8,7 +8,7 @@ from unittest import mock
 
 from tests.base import Temporary, Windowed
 
-from core import content, dupes, expand, folders, i18n, log, names, samples, scan, typos  # noqa: E402
+from core import compare, content, dupes, expand, folders, i18n, log, names, samples, scan, typos  # noqa: E402
 from tests.test_read import lines  # noqa: E402
 
 
@@ -44,12 +44,12 @@ class OneBadFile(Temporary):
         with open(self.root / "Осанка д.2.mp4", "ab") as stream:
             stream.write(b"x")
         items = scan.scan(self.root, [], {})[0]
-        with mock.patch("core.alike.verdict", side_effect=IndexError("list index out of range")):
+        with mock.patch("core.compare.compare", side_effect=IndexError("list index out of range")):
             self.assertEqual(dupes.find(items, lambda *a: None)[0], [])
         text = log.path().read_text(encoding="utf-8-sig")
         self.assertIn("IndexError: list index out of range", text)
         self.assertIn("Осанка", text)
-        with mock.patch("core.alike.verdict", return_value="different") as again:
+        with mock.patch("core.compare.compare", return_value=compare.Result("other")) as again:
             dupes.find(items, lambda *a: None)
         again.assert_called()
 
