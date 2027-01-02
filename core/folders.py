@@ -67,13 +67,20 @@ def _parts(item, authors):
     number = int(next(g for g in match.groups() if g)) if match else None
     pieces = []
     for piece in re.split(r"\||\s+[-—–.]+\s+|\s*[()]\s*", NUMBER.sub(" | ", stem)):
-        words = [w for w in (_word(w.strip(",-—–")) for w in piece.split()) if w[0]]
+        words = [w for w in (_word(w.strip("-—–")) for w in piece.split()) if w[0]]
         if not words:
             continue
         pieces.append(words)
         # "Название. Подзаголовок": the part before a full stop may be the title by itself
-        pieces += [words[:at + 1] for at, word in enumerate(words[:-1]) if word[2].endswith((".", "!", "?", ":"))]
+        pieces += [words[:at + 1] for at, word in enumerate(words[:-1])
+                   if word[2].endswith(("!", "?", ":")) or word[2].endswith(".") and _ends_sentence(word, words[at + 1])]
     return number, pieces
+
+
+def _ends_sentence(word, after) -> bool:
+    """The dot of "Форм. здор." shortens a word; the dot of "Название. Подзаголовок" ends a part."""
+    from .translit import _zipf
+    return _zipf(word[0]) >= 2.0 and after[2][:1].isupper()
 
 
 def series(items, authors=()):
@@ -127,12 +134,20 @@ def series(items, authors=()):
         # the fullest spelling names the folder
         spelled = max(members.values(), key=lambda words: (sum(len(w[0]) for w in words), -sum(w[1] for w in words)))
         title = " ".join(w[2] for w in spelled).strip(" .,;:!-—–")
-        if len(title) < 10:
+        if len(title) < 10 or title.lower().endswith(("ые", "ый", "ая", "яя", "ое")):  # it breaks off
             continue
         taken.update(members)
         title = names.sanitize_length(names.sanitize(title[:1].upper() + title[1:]))
         result.append((title, [parsed[key][0] for key in members]))
     return result
+
+
+def _unit(item) -> str:
+    match = NUMBER.search(names.clean_stem(Path(item.proposed or item.name).stem))
+    found = match.group(0).lower() if match else ""
+    if "урок" in found or "ур." in found:
+        return "Урок"
+    return "Часть" if "част" in found or re.search(r"(?<!\w)ч\.", found) else "День"
 
 
 def _words_of(item, surnames):
@@ -160,14 +175,20 @@ def _alike_word(a, b) -> bool:
 def _best(variants) -> str:
     """The spelling to keep: a whole known word before a shortened one, the longer one before the shorter."""
     from .translit import _zipf
-    word = max(variants, key=lambda w: (bool(_zipf(w[0])), not w[1], len(w[0])))
+    word = max(variants, key=lambda w: (bool(_zipf(w[0])), not w[1], not w[2].isupper(), len(w[0])))
     return word[2].rstrip(".,:;!?") if not word[1] or _zipf(word[0]) else word[2]
 
 
 def _surnames(folder: Path, items):
-    surnames = {names.surname_of(i.author) for i in items if i.author}
+    surnames = {names.surname_of(i.author) for i in items if i.author and names.plausible_typed(i.author)}
     return sorted(surnames | {name for name in {folder.name, *(i.path.parent.name for i in items)}
                               if names.WORD.match(name)})
+
+
+def _within(short, long) -> bool:
+    """Every word of the shorter name stands in the longer one, in the same order."""
+    rest = iter(long)
+    return all(any(_alike_word(a, b) for b in rest) for a in short)
 
 
 def unify(folder: Path, items):
@@ -180,6 +201,7 @@ def unify(folder: Path, items):
         surnames = _surnames(Path(folder), here)
         table = {name.lower(): name for name in surnames}
         words = {id(i): _words_of(i, table) for i in here}
+        units = {id(i): _unit(i) for i in here}
         starts = {id(i): {w[0][:3] for w in words[id(i)][1]} for i in here}
         clusters = []  # numbered files whose whole names say the same, but for slips and shortened words
         alike, starting = {}, {}  # a big folder: compare only names of one length that begin alike
@@ -200,21 +222,42 @@ def unify(folder: Path, items):
             else:
                 clusters.append([item])
                 bucket.append(clusters[-1])
-        for cluster in clusters:
-            if len({words[id(i)][0] for i in cluster}) < 2:
+        def days(cluster):
+            return {words[id(i)][0] for i in cluster}
+
+        # a day named with one word more or less than the others of its course is a day of that course
+        joined = {}     # the course -> the days that were added so
+        for main in sorted(clusters, key=len, reverse=True):
+            if len(days(main)) < 2 or len(words[id(main[0])][1]) < 4:
                 continue
+            for other in clusters:
+                if other is main or not other or len(other) >= len(main):
+                    continue
+                short, long = sorted((words[id(other[0])][1], words[id(main[0])][1]), key=len)
+                if len(long) - len(short) == 1 and _within(short, long) \
+                        and not days(other) & (days(main) | days(joined.get(id(main), []))):
+                    joined.setdefault(id(main), []).extend(other)
+                    other.clear()
+        for cluster in clusters:
+            if len(days(cluster)) < 2:
+                continue
+            more = joined.get(id(cluster), [])
             spelled = " ".join(_best(column) for column in zip(*(words[id(i)][1] for i in cluster)))
             spelled = (spelled[:1].upper() + spelled[1:]).rstrip(" .")
-            authors = {i.author for i in cluster if i.author} or \
+            authors = {i.author for i in cluster + more if i.author and names.plausible_typed(i.author)} or \
                 {s for s in surnames for i in cluster if s.lower() in i.name.lower()}
             author = authors.pop() if len(authors) == 1 else ""
-            for item in cluster:
-                name = names.build_name(item.kind, author, f"{spelled}. День {words[id(item)][0]}", item.path.suffix)
+            for item in cluster + more:
+                name = names.build_name(item.kind, author, f"{spelled}. {units[id(item)]} {words[id(item)][0]}", item.path.suffix)
                 if name != item.proposed:
                     item.proposed, item.guess, item.unclear = name, True, False
                     item.author = author or item.author
                     if "short" not in item.cache:
                         item.note = tr("одно название для серии, проверьте")
+                if item in more:     # the series names it: nothing is left to write out or to read for it
+                    item.needs_reading = False
+                    item.cache.pop("short", None)
+                    item.note, item.guess = tr("похоже на серию «{title}», проверьте", title=spelled), True
             first = words[id(cluster[0])][1]
             if len(first) < 4:
                 continue
@@ -222,10 +265,26 @@ def unify(folder: Path, items):
             for item in starting.get(first[0][0][:3], ()):  # one word more or less: the same course?
                 other = words[id(item)][1]
                 # a cheap look first: almost every other name shares too few beginnings of words
-                if abs(len(other) - len(first)) > 1 or len(begins - starts[id(item)]) > 1 or item in cluster:
+                if abs(len(other) - len(first)) > 1 or len(begins - starts[id(item)]) > 1 or item in cluster + more:
                     continue
                 if sum(any(_alike_word(a, b) for b in other) for a in first) >= len(first) - 1:
                     item.note, item.guess = tr("похоже на серию «{title}», проверьте", title=spelled), True
+
+
+def _stems(name: str) -> set:
+    return {word[:4] for word in re.findall(r"[^\W\d_]{3,}", names.norm(name))} - {"для", "без", "при", "или", "как"}
+
+
+def same_course(a: str, b: str, inside=False) -> bool:
+    """"Сад и огород" and "Огород и сад", "посадки" and "посадка": one course for a folder.
+    inside: one of the two is a folder the file already lies in, where two words in common are enough."""
+    left, right = _stems(a), _stems(b)
+    small, large = sorted((left, right), key=len)
+    if len(small) < 2:
+        return False
+    if small <= large:
+        return inside or len(small) >= 3 or small == large
+    return len(small) >= 4 and len(left - right) <= 1 and len(right - left) <= 1
 
 
 def _at_home(folder_name: str, author: str) -> bool:
@@ -342,15 +401,18 @@ def _series_moves(folder: Path, items, patterns, keep_in_root, target):
             members = [i for i in members if not stays(i.name, i.proposed)]
             if excluded(title, patterns) or stays(title):
                 continue
+            if below and any(same_course(part, title, inside=True) for part in Path(below).parts):
+                continue  # they already lie in the folder of this course, or deeper inside it
+            there = [d for d in sorted(os.listdir(base)) if (base / d).is_dir()
+                     and (names.norm(d) == names.norm(title) or same_course(d, title))]
             if not below and len(authors) == 1 and members:
                 name, new = target(authors.pop())
+            elif there and members:  # the course has its folder: it is used, no second one beside it
+                name, new = os.path.join(below, there[0]), False
             elif len(members) < 2:
                 continue
             else:
-                if names.norm(base.name).startswith(names.norm(title)):
-                    continue  # they already lie in the folder of this course
-                there = [d for d in os.listdir(base) if names.norm(d) == names.norm(title) and (base / d).is_dir()]
-                name, new = os.path.join(below, (there or [title])[0]), not there
+                name, new = os.path.join(below, title), True
             moves += [Move(i.path, name, i, new, True) for i in members]
     return moves
 

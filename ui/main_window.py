@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QApplication, QMessageBox, QCheckBox, QDialogButt
 
 from core import i18n
 from core.i18n import tr
-from core import actions, cancel, content, dupes, expand, folders, names, onkey, paths, scan, state, typos
+from core import actions, cancel, content, dupes, expand, folders, log, names, onkey, paths, scan, state, typos
 from core import meta
 from core.journal import Journal
 from core.recycle import no_recycle_bin, to_recycle_bin
@@ -102,11 +102,23 @@ class MainWindow(Backdrop):
         self.auto = auto
         self.trash = trash
         self.reader = reader or content.Reader()
-        self.confirm = confirm or self._ask
+        asked = confirm or self._ask
+
+        def confirm_logged(text):
+            answer = asked(text)
+            log.write(f"question: {text} | answer: {answer}")
+            return answer
+
+        self.confirm = confirm_logged
         self.settings = state.load_settings()
+        log.write(f"window opened | folder: {self.settings['folder']} | disk: {self.settings['disk']} | "
+                  f"language: {self.settings['language']} | exclusions: {self.settings['exclusions']} | "
+                  f"keep in root: {self.settings['keep_in_root']}")
+        self.logged = ""
         apply_language(self.settings["language"])
         self.items, self.skipped, self.known, self.removals, self.unclear = [], [], {}, [], []
         self.tasks, self.root, self.disk_root, self.journal, self.worker = [], None, None, None, None
+        self.failed_steps = []   # checks of the last scan that ended in an error
         self.ticked = set()  # only what the person ticked: the program itself never ticks a box
         self.setWindowTitle(tr("Очистка загрузок {version}", version=VERSION))
         self.resize(1180, 760)
@@ -139,9 +151,11 @@ class MainWindow(Backdrop):
             mode.setMinimumWidth(180)
             mode.clicked.connect(lambda _=False, i=index: self.set_mode(i))
         self.mode_normal.setChecked(True)
+        self.journal_button = button(tr("Журнал"), self.open_journal)  # never locked: also during work
         self.settings_button = button(tr("Настройки"), self.open_settings)
         self.language = language_box(self.choose_language)
-        outer.addLayout(row(logo, title, None, self.mode_normal, self.mode_disk, self.settings_button, self.language))
+        outer.addLayout(row(logo, title, None, self.mode_normal, self.mode_disk, self.journal_button, self.settings_button,
+                            self.language))
 
         self.folder_edit = QLineEdit(self.settings["folder"])
         self.folder_edit.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
@@ -268,6 +282,9 @@ class MainWindow(Backdrop):
     # ---------------- choosing
 
     def say(self, text, warn=False):
+        if text != self.logged:  # every message and every step of the work, once
+            log.write(f"status: {text}")
+            self.logged = text
         self.status.setStyleSheet(f"color: {WARN};" if warn else "")
         self.status.setText(text)
 
@@ -374,7 +391,7 @@ class MainWindow(Backdrop):
 
     def _work_failed(self, text):
         self._finish()
-        self.say(tr("Ошибка: {text}", text=text), True)
+        self.say(tr("Ошибка: {text}. Подробности в журнале: кнопка «Журнал».", text=text), True)
 
     def _work_stopped(self):
         self._finish()
@@ -438,19 +455,35 @@ class MainWindow(Backdrop):
         last, processed = state.last_run(folder)
         patterns = list(self.settings["exclusions"])
 
+        self.failed_steps = []
+        log.write(f"scan started: {folder}")
+
         def job(progress):
+            failed = []
+
+            def step(name, action, otherwise=None):
+                try:
+                    return action()
+                except Exception:  # the names and the other checks are still shown
+                    log.error(f"step failed: {name}")
+                    failed.append(name)
+                    return otherwise
+
             items, skipped, known = scan.scan(folder, patterns, processed, progress)
             inner, others, left = scan.below(folder, patterns, known, processed, progress)
-            removals, unclear = dupes.find(items, progress, inner + others)
+            log.write(f"read: {len(items)} files at the top, {len(inner)} in folders, {len(others)} only compared")
+            removals, unclear = step(tr("сверка копий"), lambda: dupes.find(items, progress, inner + others), ([], []))
             items, skipped = items + inner, skipped + left
-            typos.fix(items)
-            expand.fix(items)
-            folders.unify(folder, items)
-            scan.name_copies(removals, items)
+            step(tr("исправление опечаток"), lambda: typos.fix(items))
+            step(tr("полные названия"), lambda: expand.fix(items))
+            step(tr("серии"), lambda: folders.unify(folder, items))
+            step(tr("имена копий"), lambda: scan.name_copies(removals, items))
+            self.failed_steps = failed
             return items, skipped, known, removals, unclear
 
         def done(result):
             self.items, self.skipped, self.known, self.removals, self.unclear = result
+            self._log_found()
             self.root, self.journal = folder, Journal()
             self.ticked = set()
             new = sum(1 for i in self.items if i.new)
@@ -461,12 +494,26 @@ class MainWindow(Backdrop):
             if no_recycle_bin(folder):
                 self.say(tr("На этом диске нет Корзины: Windows спросит, удалить ли навсегда. "
                             "Чтобы сохранить файл, отвечайте «Нет»."), True)
+            self._report_failed_steps()
             self._report_damaged()
             self._refresh()
             if self.auto:  # the names must be there without pressing anything else; nothing is renamed
                 self.read_videos(asked=False)
 
         self._start(job, done)
+
+    def _log_found(self):
+        lines = [f"file: {i.shown} | {i.size} bytes | new name: {i.proposed} | author: {i.author} | {i.note}"
+                 for i in self.items]
+        lines += [f"copy: {r.remove.shown} | stays: {r.keep.shown} | {r.reason}" for r in self.removals]
+        lines += [f"both stay: {a.shown} | {b.shown} | {why}" for a, b, why in self.unclear]
+        lines += [f"skipped: {name}" for name in self.skipped]
+        log.write("scan result\n" + "\n".join(lines))
+
+    def _report_failed_steps(self):
+        if self.failed_steps:
+            self.say(tr("Не выполнено: {steps}. Остальное готово. Подробности в журнале: кнопка «Журнал».",
+                        steps=", ".join(self.failed_steps)), True)
 
     def scan_on_open(self):
         if not self.locked and Path(self.folder_edit.text().strip()).is_dir():
@@ -586,11 +633,12 @@ class MainWindow(Backdrop):
                 progress(tr("Читаю: {name}", name=item.name), number, len(chosen))
                 try:
                     duration = meta.video_info(item.path)["duration"] if item.kind == "video" else 0.0
-                    results.append((item, content.read(item.path, duration, self.reader, known), ""))
+                    found = content.read(item.path, duration, self.reader, known)
+                    log.write(f"read file: {item.shown} | title: {found.title} | author: {found.author} | "
+                              f"from: {found.source}\n{found.heard}")
+                    results.append((item, found, ""))
                 except Exception as error:  # one bad file does not stop the rest
-                    if isinstance(error, cancel.Cancelled):
-                        raise
-                    paths.log_error()
+                    log.error(f"reading {item.shown}")
                     results.append((item, None, str(error)))
 
         def show():  # each name appears as soon as its file is read, not only at the end
@@ -605,6 +653,7 @@ class MainWindow(Backdrop):
                     continue
                 content.keep(item, found)
                 content.apply(item, found, self._taken(item))
+                log.write(f"after reading: {item.shown} | new name: {item.proposed} | {item.note}")
                 found_count[0] += bool(found.title)
             scan.name_copies(self.removals, self.items)
             self._refresh()
@@ -622,6 +671,7 @@ class MainWindow(Backdrop):
             settle()
             self.say(tr("Названия найдены: {count} из {total}. Проверьте их и поставьте галочки.",
                         count=found_count[0], total=len(chosen)))
+            self._report_failed_steps()
 
         def stopped():
             show()  # what was already read is not thrown away
@@ -938,5 +988,5 @@ class MainWindow(Backdrop):
         self.summary.setPlainText("\n".join(lines))
 
     def open_journal(self):
-        target = self.journal.path if self.journal and self.journal.path.exists() else paths.data_dir()
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
+        """Everything this run did, errors with their place included."""
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(log.path())))

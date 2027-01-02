@@ -1,6 +1,6 @@
 """Are two videos one recording? Their sound and pictures are compared at several places; equal length
 or a similar name proves nothing."""
-from . import cancel, meta
+from . import cancel, log, meta
 
 PLACES = (0.07, 0.19, 0.31, 0.43, 0.55, 0.67, 0.79, 0.91)
 SECONDS = 5             # of sound compared at each place
@@ -36,7 +36,8 @@ def picture(path, moment: float):
             plane = small.planes[0]
             rows = numpy.frombuffer(bytes(plane), dtype=numpy.uint8).reshape(SIZE[1], plane.line_size)
             return rows[:, :SIZE[0]].astype("int16")
-    except (OSError, ValueError, StopIteration):
+    except Exception:
+        log.error(f"picture at {moment} s of {path}")
         return None
 
 
@@ -64,7 +65,8 @@ def loudness(path, start: float, seconds: float):
                     have += len(block)
                 if have >= skip + int(seconds * RATE):
                     break
-    except (OSError, ValueError):
+    except Exception:
+        log.error(f"sound at {start} s of {path}")
         return None
     if not blocks:
         return None

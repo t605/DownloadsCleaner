@@ -1,6 +1,5 @@
 import os
 import sys
-import traceback
 from pathlib import Path
 
 APP = "DownloadsCleaner"
@@ -20,14 +19,10 @@ def data_dir() -> Path:
 
 
 def log_error(text: str = "") -> Path:
-    """Adds the current error (or the given text) to log.txt and says where that is."""
-    path = data_dir() / "log.txt"
-    try:
-        with open(path, "a", encoding="utf-8") as stream:
-            stream.write((text or traceback.format_exc()) + "\n")
-    except OSError:
-        pass
-    return path
+    """Adds the current error (or the given text) to the log of this run and says where that is."""
+    from . import log  # the log imports this module
+    log.error("", text)
+    return log.path()
 
 
 def is_link(path) -> bool:

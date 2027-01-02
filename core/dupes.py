@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 
 from .i18n import tr
-from . import alike, cancel, facts, meta, names
+from . import alike, cancel, facts, log, meta, names
 
 
 @dataclass
@@ -64,7 +64,8 @@ def _cached(item, key, function):
         if value is None:
             try:
                 value = function(item.path)
-            except OSError:  # busy or unreadable: it is compared with nothing
+            except Exception:  # busy, unreadable or broken: it is compared with nothing
+                log.error(f"{key} of {item.shown}")
                 value = ""
             if known and value not in ("", None) and not (key == "video" and not value["duration"]):
                 known.set(known.of(item), key, value)
@@ -153,6 +154,8 @@ def _find(items, progress, filed, known):
         return [i for i in group if sum(abs(i.size - s) <= max(1 << 20, s // 50) for s in sizes) > 1]
 
     for group in map(near_in_size, _groups(videos, alike)):
+        if not group:  # one length and size of picture, but no two files close enough in size
+            continue
         if progress:
             progress(tr("Сравниваю: {name}", name=group[0].name), 0, 0)
         for same in _groups(group, lambda i: _cached(i, "streams", meta.stream_hash)):
@@ -191,7 +194,12 @@ def _verdict(a, b, known, heard) -> str:
     pair = "~".join(sorted((known.of(a), known.of(b))))
     found = known.get(pair, "verdict")
     if found is None:
-        found = alike.verdict(a, b, heard)
+        try:
+            found = alike.verdict(a, b, heard)
+        except Exception:  # nothing is proven and nothing is remembered: next time it is tried again
+            log.error(f"comparing {a.shown} and {b.shown}")
+            return "unsure"
+        log.write(f"compared: {a.shown} | {b.shown} | {found}")
         known.set(pair, "verdict", found)
     return found
 

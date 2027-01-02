@@ -4,6 +4,7 @@ this computer. What it finds is a suggestion: the person decides."""
 import json
 import os
 import re
+from pathlib import Path
 from dataclasses import asdict, dataclass, replace
 
 from . import cancel, expand, meta, models, names
@@ -37,7 +38,9 @@ NOT_A_TITLE = re.compile(
     r"вы (?:\w+ )?(?:узнаете|пойм[её]те|получите|научитесь|сможете)|узнаете и пойм|\bузнайте|\bполучите\b|"
     r"записывайтесь|регистрир|по ссылке|\bжмите|переходите|подписывайтесь|успейте|только сегодня|\bскидк|"
     r"\bтариф|стоимост|\bоплат|\bруб(?:\.|л)|₽|\bбонус|\bподар(?:ок|ки) (?:для|всем|участник)|"
-    r"спасибо за|как меня (?:слышно|видно)|слышно и видно|проверка звука|напишите (?:в чат|плюс)|поставьте плюс")
+    r"спасибо за|как меня (?:слышно|видно)|слышно и видно|проверка звука|напишите (?:в чат|плюс)|поставьте плюс|"
+    r"осталось (?:всего )?\d+ мест|\bмест из \d|свободных мест|количество мест|спешите|\bакци[яи]\b|доступ открыт|"
+    r"субтитр|продолжение следует")
 HEADING = re.compile(  # a slide that only names a part of the talk
     r"(?i)^(?:перерыв|содержание|отзывы|обо мне|о спикере|домашнее задание|вопросы и ответы|ваши вопросы|"
     r"для кого\b.*|программа (?:вебинара|курса)|план (?:вебинара|занятия)|что вас жд[её]т|наши контакты)[\s:?!.]*$")
@@ -314,10 +317,20 @@ def proposal(item, found: Found, taken) -> str:
     return names.keep_number(item.path.stem, name)
 
 
+def _written_author(item) -> str:
+    """The author that the new name shows; a title before a full stop is not one."""
+    author = names.parse_final(item.proposed, item.kind, {})
+    return author if author and names.plausible_typed(author) else item.author
+
+
 def apply(item, found: Found, taken):
     item.heard, item.seen = found.heard, True
     if "short" in item.cache and expand.after_reading(item, found):
-        item.author = names.parse_final(item.proposed, item.kind, {})
+        item.author = _written_author(item)
+        return
+    if expand.meaningful(Path(item.proposed).stem, item.author):
+        if item.note in ("", tr("ещё не прочитано"), tr("автор не найден")):
+            item.note = tr("название уже есть в имени, из файла не заменяется")
         return
     if not found.title:
         item.note, item.guess = tr("в файле название не найдено"), True
@@ -325,7 +338,7 @@ def apply(item, found: Found, taken):
     item.proposed = proposal(item, found, taken)
     if "short" in item.cache:
         expand.keep_day(item)
-    item.author = names.parse_final(item.proposed, item.kind, {})
+    item.author = _written_author(item)
     item.guess, item.unclear = True, False
     item.note = {"screen": tr("из видео (текст на экране), проверьте"), "speech": tr("из видео (речь), проверьте"),
                  "words": tr("из часто звучащих в видео слов, проверьте"),
@@ -367,6 +380,14 @@ def keep(item, found: Found):
 
 
 # ---------------- the engines
+
+SPOKEN = ("ru", "he", "en")
+
+
+def made_up(segment) -> bool:
+    """Words the recogniser invents from music or noise: it is unsure of them itself, or repeats itself."""
+    return segment.avg_logprob < -1.2 or segment.compression_ratio > 2.4 \
+        or segment.no_speech_prob > 0.6 and segment.avg_logprob < -0.7
 
 class Reader:
     """Tesseract for the pictures and faster-whisper for the speech, loaded when first needed."""
@@ -418,10 +439,15 @@ class Reader:
             os.environ["HF_HUB_OFFLINE"] = "1"  # the model is a local folder: never look for it online
             from faster_whisper import WhisperModel
             self.whisper = WhisperModel(str(models.speech_folder()), device="cpu", compute_type="int8")
-        segments, _ = self.whisper.transcribe(sound, beam_size=2, condition_on_previous_text=False)
+        segments, info = self.whisper.transcribe(sound, beam_size=2, condition_on_previous_text=False)
+        if info.language not in SPOKEN:  # waiting music "heard" as Welsh: the lessons are Russian
+            segments, _ = self.whisper.transcribe(sound, beam_size=2, condition_on_previous_text=False,
+                                                  language=SPOKEN[0])
         said = []
         for segment in segments:
             cancel.check()
+            if made_up(segment):
+                continue
             said.append(segment.text.strip())
         return " ".join(said).strip()
 
